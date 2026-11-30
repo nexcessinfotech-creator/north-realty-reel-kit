@@ -1,10 +1,69 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-North Realty Edit Kit  -  nr_edit.py  v7  "NEXT LEVEL"  (kinetic hook, transitions, impact, kinetic captions,
+North Realty Edit Kit  -  nr_edit.py  v8g (v8 "GRAPHICS PLAN" line)
+v8g (on top of v8f - every earlier feature kept; every rule is worked out from each clip's own face / framing / timing):
+  1 HEADERS ON ONE LINE: every header is one line, its size fitted to the width (60-110 px). A segmentation pre-pass
+    measures the top of his head in every frame; the kit then picks the biggest one-line header that is (a) fully
+    above his head, (b) behind his head with at most 10 % of the letters hidden and every word readable, (c) the
+    same, moved to the left / right top corner, or (d) under his chin; if none works for the whole topic it is
+    split at the cuts and tried again. Readability is measured again at render time on the real person mask.
+    Tip items get an orange number badge (TIP 1 / 2 / 3) in front of the header line.
+  2 BIG CARDS: photo cards are 75-80 % of the frame width (the photo is cropped to the card's shape if needed),
+    their bottom edge on / above the 85 % line, 4 % clear of his face, a little left of centre (out of Instagram's
+    right 12 %). While a card is up the caption sits ON the card's top edge as a navy title tab; the label pill and
+    the count-up sit in the card's bottom-left corner. Zoom-ins are switched off under a card.
+  3 END CARD: the name / phone bar ends before the right 12 %; the whole block (logo, tagline, bar, headshot) sits
+    below his face and above the bottom 15 % (scaled down if it does not fit).
+  4 GENERAL: plan "use" / "drop" pick the take and leave out sentences ({"from": phrase|seconds, "to": ...});
+    with a plan, spoken icons and big words still appear wherever no card / header says the same thing (so a clip
+    without photos keeps the full look); a text hook (behind his head) and headers never overlap; work cache
+    (--keep-work re-uses the upright video, clean audio, transcript and face track); --preview A-B,C-D renders only
+    those output seconds at 540p; after the final render the kit re-checks the rendered frames (every 0.5 s, every
+    card frame, every header change) and re-transcribes the reel to confirm every kept word is there.
+v8 "GRAPHICS PLAN" (on top of v7 "NEXT LEVEL"  (kinetic hook, transitions, impact, kinetic captions,
 cinematic look, whole-room B-roll, popping bubble, pace)
 Turns any raw clip from Umesh Patel (North Realty NT) into a finished 1080x1920 Instagram reel.
 No questions asked: it measures the clip, decides the style, edits, checks itself and renders.
+
+v8d: photo cards FLOAT over the real full-screen video (rounded, orange border, shadow + orange glow, slight 3D
+  tilt, push-in; rise from his chest over 10 f with a low whoosh, slide down over 8 f), never on his face (4 % gap)
+  or the header, >= 80 % wide in the photo's real shape; big (90 %) over the real footage while his face is away
+  or at the frame edge. Header on a soft navy backing, kept off his hair. Captions centred ~76 %, above IG's
+  bottom 15 %, next to a card. End card block in the lower third. ~11 Mbps. NR_ONLY=t1,t2 env = preview frames.
+v8c: no full-screen photo cards (always the split frame - real footage below, last good crop held when he turns
+  away); the header stays on during cards inside the navy panel (card moved down); bigger header (kicker >= 40 px
+  bold + soft shadow, headline >= 72 px); never cut the top of his head (>= 3 % above his hair) - when his head sits
+  too high his frame moves down under a navy header band (translation only, bottom cropped, nothing blurred);
+  caption boxes grow with the words shown (no empty box / empty second line); end card over the real last frame,
+  darkened with a soft gradient, not blurred.
+v8b (fixes after review): the real background stays exactly as filmed - no blur, no darkened copy, no cut-out of
+  him; the frame is never moved to leave a gap. Header on top of the real video with only a soft dark gradient at
+  the very top; punch-ins zoom from the top edge so his face moves down, and a header is drawn smaller when his face
+  still sits high. Photo cards SPLIT the frame: card at 6 % on a Navy panel, his normal video below cropped around
+  his face (5-frame slide, the edge never crosses his face); where his face is not fully in the filmed shot the
+  card goes full (no half face ever). Floor plan: full screen, opaque, cut in / out. Captions: always under his chin
+  (in the Navy strip under a card), no hyphens, never 1-2 words left alone. Background pop is off with a plan.
+v8 "GRAPHICS PLAN" - everything from v7, plus (only with --graphics plan.json; without it the kit is exactly v7):
+  1 TOPIC HEADER near the top, never over his face: a line-icon between two thin orange hairlines, a letter-spaced
+    orange kicker (~30 px, Montserrat SemiBold), a white Montserrat Bold headline (~64 px, soft shadow). It changes
+    at each new topic: the old one fades up and out (7 f), the new one rises in (9 f, lines 1 f apart). If his head
+    is too high (selfie), his frame moves down and the gap shows a blurred, darkened copy of the frame.
+  2 NUMBERED TIPS: type "tip" -> kicker "TIP 1 OF 3", headline = the point; the number pops in an orange circle.
+  3 PHOTO CARDS: a given photo of what he is talking about, in a rounded card (r 28, thin orange border, soft
+    shadow, slight 3D tilt) under the header; rises in from his chest (scale + blur, 10 f), Ken Burns inside, goes
+    back out the same way. While a card is up his video shrinks into the lower part, so the card never covers his face.
+  4 FLOOR PLAN REVEAL: the plan (cropped to the drawing - borders, address and disclaimer fall away; "hide" boxes
+    are whited out) grows to full width on navy with a soft glow; then the named room gets an orange outline and a
+    soft orange fill.
+  5 THE PLAN: --graphics plan.json = items {start, end, type: header|tip|photo|plan, kicker, headline, icon, image,
+    highlight {label, box [x0,y0,x1,y1] in image px}, focus [fx,fy], hide [[...]]}; start / end are seconds of the
+    input clip or a phrase he says ("front area", "kitchen#2"). Optional top-level: "hook" (text from his words,
+    or "header" = the first header is the hook / cover), "fixes" [{from, to}] (caption words the audio supports),
+    "facts" (words the user gave). Every word is checked against the transcript + facts. With a plan, the v3-v7
+    spoken icons and big words are replaced by the plan (both still work without --graphics).
+  6 LINE-ICONS drawn in code: house, tag, people, pool, sun, map-pin, key, star, checklist, calendar, phone, bed,
+    bath, car, kitchen, expand.   python nr_edit.py --gfx-sheet sheet.png  -> every icon + a header + a tip.
 
 v7 "NEXT LEVEL" - everything from v6, plus (each can be switched off):
   1 KINETIC HOOK  (0-1.5 s): starts 115 % zoomed, eases to 100 % in 10 frames with zoom motion blur (frame 0 stays
@@ -68,6 +127,7 @@ usage:
     python nr_edit.py raw.mp4 --footage tour.mp4 --shots shots.json   -> with B-roll of the real home
     python nr_edit.py raw.mp4 --out DIR       -> output folder
     python nr_edit.py raw.mp4 --checks        -> also writes 6 check frames + a contact sheet
+    python nr_edit.py raw.mp4 --graphics plan.json  -> v8 topic headers / tips / photo cards / floor plan
     python nr_edit.py --icon-sheet icons.png  -> draws every icon of the library with its name
     options: --whisper small.en  --type TALKING_HEAD|SELFIE|WALKTHROUGH|MIXED  --keep-work
     photos.json: [{"file": "kitchen.jpg", "label": "kitchen"}, ...]   (labels: bedroom, bathroom, kitchen,
@@ -77,14 +137,14 @@ needs: ffmpeg + ffprobe, Python 3.10+, numpy, opencv-python, pillow, fonttools, 
        (faster-whisper needs PyAV: pip install "av>=11,<16"), mediapipe (selfie segmentation; model file
        models/selfie_segmenter.tflite from the claude-video-effects folder - runs offline)
 """
-import argparse, difflib, glob, json, math, os, re, shutil, subprocess, sys, time, urllib.request, wave
+import argparse, difflib, glob, hashlib, json, math, os, re, shutil, subprocess, sys, time, urllib.request, wave
 from fractions import Fraction
 
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-VERSION = 'v7'
+VERSION = 'v8i'
 
 # ------------------------------------------------------------------ brand + rules
 W, H = 1080, 1920
@@ -93,10 +153,13 @@ WARM, WHITE, BLACK = (0xF0, 0xE8, 0xE0), (255, 255, 255), (0, 0, 0)
 NAME, PHONE, BRAND, TAGLINE = "Umesh Patel", "0404 748 528", "north realty", "Where every journey finds home."
 
 PAD, MIN_PAUSE, AFADE = 0.08, 0.25, 0.010          # pause cutting
+PAD_IN = 0.12                                       # v8g: a little more before a word (soft onsets: th, f, h)
+WORD_PAUSES = True                                  # v8f: cut every gap between words > MIN_PAUSE
 CAP_X0, CAP_X1 = 0.06 * W, 0.82 * W                 # caption safe x range (IG buttons on the right)
 CAP_CX = (CAP_X0 + CAP_X1) / 2
 CAP_MAXW = min(0.80 * W, CAP_X1 - CAP_X0)
-CAP_MIN_Y, CAP_MAX_Y = 0.58 * H, 0.75 * H           # caption top >= 58%, bottom <= 75%
+CAP_MIN_Y, CAP_MAX_Y = 0.76 * H - 60, 0.85 * H      # v8d: caption centre ~74-78 %, bottom above IG's bottom 15 %
+CAP_CY0, CAP_CY1 = 0.76 * H, 0.80 * H               # v8g: caption centre between 76 % and 80 % of the height
 TOP_SAFE = 200                                      # only the progress bar may live above this line
 TOPMIN = 236                                        # top of hook / visuals (shadows stay below 200 px)
 TOP0, TOP1 = TOPMIN, 0.19 * H                       # fallback hook box band
@@ -116,11 +179,11 @@ CAP_EM_V1, CAP_EM = 72, 94          # caption font size (px em): v1 ~72 (cap hei
 HB_MIN, HB_MAX = 118, 160           # text-behind-head em range
 BIG_MIN, BIG_MAX = 150, 220         # big keyword em range
 PUSH, PUNCH = 0.04, 0.08            # push-in inside every shot, zoom-punch on key words / visuals
-SFX_UNDER = 18.0                    # dB under the voice
+SFX_UNDER = 14.0                    # v8i: dB under his speech (RMS); during words >= 15 dB under, per 20 ms
 # v7 NEXT LEVEL
 KH_F, KH_ZOOM, KH_STEP, KH_WORD_F = 10, 0.15, 3, 5   # kinetic hook: 115->100 % in 10 f; words 3 f apart, 5 f pop
-TR_FRAMES = {'zoom': 6, 'whip': 6, 'leak': 8}        # transition lengths (frames)
-TR_ORDER = ['whip', 'zoom', 'leak']
+TR_FRAMES = {'xfade': 4}                            # v8h: only soft 4-frame crossfades (B-roll in / out)
+TR_ORDER = ['xfade']                                # zoom / whip blur and the light-leak flash are gone
 SHAKE_PX, SHAKE_F = 6.0, 8                           # impact camera shake
 GRAIN = 0.015                                        # 1.5 % fine film grain
 KC_GAP = 0.10                                        # kinetic captions: extra word gap (em) for the 108 % word
@@ -138,7 +201,7 @@ SUBURBS = ['Darwin', 'Palmerston', 'Zuccoli', 'Fannie Bay', 'Woodroffe', 'Rosebe
            'Northcrest', 'Berry Springs', 'Noonamah', 'Batchelor', 'Litchfield', 'Larrimah', 'The Gardens']
 COMMON_SUBURB_WORDS = {'driver', 'gray', 'gunn', 'mitchell', 'johnston', 'virginia', 'lyons', 'moil', 'the gardens',
                        'the narrows'}
-UMESH = {'umesh', 'umash', 'umesch', 'oomesh', 'umeesh', 'ummesh', 'umish', 'yumesh', 'youmesh', 'umes', 'umeshh'}
+UMESH = {'umesh', 'pumesh', 'bumesh', 'omesh', 'humesh', 'yoomesh', 'umash', 'umesch', 'oomesh', 'umeesh', 'ummesh', 'umish', 'yumesh', 'youmesh', 'umes', 'umeshh'}
 JARGON = [  # (phrase, pill label) - label is a category, never a fact
     ('stamp duty', 'BUYING COST'), ('lenders mortgage insurance', 'LOAN COST'), ('lmi', 'LOAN COST'),
     ('settlement', 'FINAL STEP'), ('appraisal', 'PRICE CHECK'), ('auction', 'SALE METHOD'),
@@ -159,7 +222,7 @@ UNITS = {'bedroom', 'bedrooms', 'bed', 'beds', 'bathroom', 'bathrooms', 'bath', 
          'years', 'week', 'weeks', 'day', 'days', 'month', 'months', 'sqm', 'square', 'metres', 'meters', 'acres',
          'acre', 'homes', 'houses', 'properties', 'offers', 'buyers', 'minutes', 'hectares', 'percent'}
 CTA_RE = re.compile(r"\b(call|ring|dm|message|contact|reach out|book|get in touch|follow|click|link|text me|"
-                    r"let me know|comment|free appraisal|appraisal)\b", re.I)
+                    r"let me know|let us know|comment|free appraisal|appraisal)\b", re.I)
 FILLERS = {'so', 'hi', 'hey', 'hello', 'guys', 'everyone', 'okay', 'ok', 'well', 'um', 'uh', 'alright', 'right',
            'yeah', 'and', 'now', 'look'}
 STOPS = {'the', 'a', 'an', 'to', 'of', 'and', 'or', 'for', 'at', 'in', 'on', 'with', 'is', 'are', 'you', 'your',
@@ -229,7 +292,7 @@ def setup_fonts(cache):
     meta_p = os.path.join(cache, 'fonts.json')
     if os.path.exists(meta_p):
         meta = json.load(open(meta_p))
-        if all(os.path.exists(meta.get(k, '')) for k in ('xb', 'blk')):
+        if all(os.path.exists(meta.get(k, '')) for k in ('xb', 'blk', 'b', 'sb')):
             return meta
     var = os.path.join(cache, 'Montserrat[wght].ttf')
     src, source = None, ''
@@ -258,7 +321,8 @@ def setup_fonts(cache):
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
     meta = {'source': source}
-    for key, wght, fam in (('xb', 800, 'NR Montserrat ExtraBold'), ('blk', 900, 'NR Montserrat Black')):
+    for key, wght, fam in (('xb', 800, 'NR Montserrat ExtraBold'), ('blk', 900, 'NR Montserrat Black'),
+                           ('b', 700, 'NR Montserrat Bold'), ('sb', 600, 'NR Montserrat SemiBold')):   # v8
         f = TTFont(src)
         if 'fvar' in f:
             loc = {a.axisTag: (clamp(wght, a.minValue, a.maxValue) if a.axisTag == 'wght' else a.defaultValue)
@@ -326,7 +390,7 @@ class Blitter:
             return None
         s = spr[y0 - y:y1 - y, x0 - x:x1 - x]
         a = s[..., 3:4] * mul
-        if tag != 'progress':
+        if tag not in ('progress', 'card', 'header'):     # v8f: the header's limit is Instagram's top 8 %               # v8b: the split-frame card starts at 6 % (asked for)
             rows = np.where(a[..., 0].max(1) > 0.02)[0]
             if len(rows):
                 top = y0 + rows[0]
@@ -881,6 +945,65 @@ def normalise(src, info, out):
     return mode, up
 
 
+# ------------------------------------------------------------------ 1b. v8e voice only: noise removal
+DF_URL = ('https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/'
+          'deep-filter-0.5.6-x86_64-unknown-linux-musl')
+DF_SHA = '70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da'
+VOICE_GATE = 'agate=threshold=0.008:ratio=6:range=0.001:attack=6:release=220:knee=3'
+
+
+def _deep_filter_bin(cache):
+    for c in (os.environ.get('NR_DEEPFILTER'), shutil.which('deep-filter'), os.path.join(cache, 'deep-filter')):
+        if c and os.path.exists(c):
+            return c
+    dst = os.path.join(cache, 'deep-filter')
+    try:                                         # DeepFilterNet 3 (official release, pinned + hash-checked)
+        os.makedirs(cache, exist_ok=True)
+        run(['curl', '-sSL', '-o', dst + '.part', DF_URL])
+        h = hashlib.sha256(open(dst + '.part', 'rb').read()).hexdigest()
+        if h != DF_SHA:
+            os.remove(dst + '.part')
+            return None
+        os.rename(dst + '.part', dst)
+        os.chmod(dst, 0o755)
+        return dst
+    except Exception:
+        return None
+
+
+def denoise_voice(wav48, work, cache):
+    """v8e: only his voice. DeepFilterNet 3 at full strength (attenuation limit 100 dB, delay-compensated) on the
+    original audio, BEFORE transcription and cuts; then high-pass 70 Hz + gentle de-esser. (The soft noise gate
+    goes on the final mix.) Fallback: ffmpeg highpass 80 Hz + afftdn 20 dB + gate + de-esser."""
+    mono = os.path.join(work, 'voice_raw48.wav')
+    run(['ffmpeg', '-v', 'error', '-y', '-i', wav48, '-ac', '1', '-ar', '48000', mono])
+    out_dir = os.path.join(work, 'df')
+    os.makedirs(out_dir, exist_ok=True)
+    method = None
+    try:                                         # 1) python package (pip install deepfilternet), if torch is there
+        from df.enhance import enhance, init_df, load_audio, save_audio
+        model, st, _ = init_df()
+        audio, _ = load_audio(mono, sr=st.sr())
+        save_audio(os.path.join(out_dir, 'voice_raw48.wav'), enhance(model, st, audio, atten_lim_db=None), st.sr())
+        method = 'DeepFilterNet 3 (python package), full strength'
+    except Exception:
+        b = _deep_filter_bin(cache)
+        if b:
+            try:
+                run([b, '-D', '-a', '100', '-o', out_dir, mono])
+                method = 'DeepFilterNet 3 (official deep-filter 0.5.6 CLI), full strength: -a 100 dB, -D'
+            except Exception:
+                method = None
+    den = os.path.join(out_dir, 'voice_raw48.wav')
+    if method and os.path.exists(den):
+        run(['ffmpeg', '-v', 'error', '-y', '-i', den, '-af', 'highpass=f=70,deesser=i=0.2:m=0.5:f=0.5',
+             '-ac', '2', '-ar', '48000', wav48])
+        return method + ' + highpass 70 Hz + de-esser (i 0.2), gate on the final mix'
+    run(['ffmpeg', '-v', 'error', '-y', '-i', mono, '-af', 'highpass=f=80,afftdn=nr=20:nf=-40:tn=1,' + VOICE_GATE +
+         ',deesser=i=0.2', '-ac', '2', '-ar', '48000', wav48])
+    return 'ffmpeg fallback: highpass 80 Hz + afftdn 20 dB + noise gate + de-esser'
+
+
 # ------------------------------------------------------------------ 2. transcribe
 def transcribe(wav16, model_name):
     try:
@@ -1417,7 +1540,7 @@ def plan_cuts_speech(words, env, thr, dur, ctype, track, dropped=()):
     for k in range(len(words) - 1):
         a, b = words[k]['re'], words[k + 1]['rs']
         if has_drop(a, b):
-            removed.append((a + PAD, b - PAD))
+            removed.append((a + PAD, b - PAD_IN))
             continue
         if b - a <= MIN_PAUSE:
             continue
@@ -1429,6 +1552,9 @@ def plan_cuts_speech(words, env, thr, dur, ctype, track, dropped=()):
             if (b - PAD) - (mid + keep / 2) > 0.02:
                 removed.append((mid + keep / 2, b - PAD))
             continue
+        if WORD_PAUSES:                                   # v8f: every gap between words > 0.25 s goes
+            removed.append((a + PAD, b - PAD_IN))
+            continue
         for x, y in quiet_runs(env, a, b, thr):
             if y - x > MIN_PAUSE:
                 removed.append((x + PAD, y - PAD))
@@ -1437,6 +1563,7 @@ def plan_cuts_speech(words, env, thr, dur, ctype, track, dropped=()):
         lead = min(2.5, words[0]['rs'])
     first_drop = [d['re'] for d in dropped if d['re'] <= words[0]['rs']]
     start = max(0.0, words[0]['rs'] - lead, (max(first_drop) + 0.02) if first_drop else 0.0)
+    start = min(start, max(0.0, words[0]['rs'] - 0.01))              # v8g: never inside his first word
     tail = 0.12
     if ctype == 'MIXED' and dur - words[-1]['re'] > 1.5 and not track.span(words[-1]['re'], dur):
         tail = 2.5
@@ -1507,8 +1634,16 @@ class Plan:
     pass
 
 
+def levels_of(P):
+    """v8g: zoom levels from the clip's own framing - a big face (>= 28 % of the height, selfie framing) gets the
+    gentle SELFIE punch-ins whatever the type (a MIXED clip filmed as a selfie must not be pushed to 128 %)."""
+    if P.ctype != 'WALKTHROUGH' and getattr(P, 'face_h', 0) >= 0.28:
+        return LEVELS['SELFIE']
+    return LEVELS[P.ctype]
+
+
 def make_zones(P):
-    lv = LEVELS[P.ctype]
+    lv = levels_of(P)
     tl, words = P.tl, P.words
     if not words or P.ctype == 'WALKTHROUGH':
         return [dict(t0=0.0, t1=tl.dur, level='WIDE', z=1.0)]
@@ -1556,7 +1691,7 @@ def make_zones(P):
 
 
 def split_zones(P, t):
-    lv = LEVELS[P.ctype]
+    lv = levels_of(P)
     for k, z in enumerate(P.zones):
         if z['t0'] + 0.5 < t < z['t1'] - 0.5:
             nl = 'WIDE' if z['level'] != 'WIDE' else 'TIGHT'
@@ -1592,6 +1727,8 @@ def zone_crop(P, z):
         fx, fy = W / 2, H / 2
     x0 = clamp(fx - cw / 2, 0, W - cw)
     y0 = clamp(fy - max(fy, 0.28 * H) / zz, 0, H - ch)
+    if getattr(P, 'gfx_top', False):                    # v8b: zoom from the top edge -> his face moves down
+        y0 = 0.0
     y0 -= z.get('shift', 0.0) / zz
     z['x0'], z['y0'] = x0, y0
     if z.get('face'):
@@ -1610,7 +1747,31 @@ def refresh_crops(P):
                      if fs else None)
         if z['face'] is None and z['z'] > 1.0:
             z['z'], z['level'] = 1.0, 'WIDE'
+        rz = reframe_zoom(P, fs)                          # v8h: face at the frame edge -> a little zoom moves it
+        if rz > z['z'] + 1e-3:                            # 5 % inside (only if the filmed frame allows it)
+            z['z'], z['reframe'] = rz, True
+        z['edge'] = bool(fs) and any(f['x'] < 0.06 * W or f['x'] + f['w'] > 0.94 * W for f in fs)
         zone_crop(P, z)
+
+
+REFRAME_MAX, REFRAME_MARGIN = 1.15, 0.06
+
+
+def reframe_zoom(P, fs):
+    """v8h: zoom needed so his face sits >= 5 % (6 % with the push-in) inside the left / right edge. 1.0 when the
+    face is well inside, or when the phone itself cut the face (nothing to gain) or it would need > 115 %."""
+    if not fs or P.ctype == 'WALKTHROUGH':
+        return 1.0
+    x0s = [f['x'] for f in fs]
+    x1s = [f['x'] + f['w'] for f in fs]
+    a, b = float(np.percentile(x0s, 10)), float(np.percentile(x1s, 90))
+    if a < 2 or b > W - 2:
+        return 1.0
+    m = REFRAME_MARGIN * W
+    zz = max(m / a if a < m else 1.0, m / (W - b) if b > W - m else 1.0)
+    if (b - a) * zz > (1 - 2 * REFRAME_MARGIN) * W:
+        return 1.0
+    return zz if zz <= REFRAME_MAX else 1.0
 
 
 # ---- motion
@@ -1630,6 +1791,8 @@ def motion_scale(P, t, z=None):
 
 def _motion_scale(P, t, z=None):
     z = z or zone_at(P, t)
+    if z.get('edge'):                                     # v8h: face near the frame edge - no push-in / punch
+        return 1.0                                        # (it would push his face out of the frame)
     d = max(1e-3, z['t1'] - z['t0'])
     s = 1.0 + PUSH * ease_io((t - z['t0']) / d)
     fpsf = float(P.fps)
@@ -1697,12 +1860,18 @@ def _xforms(P, t, z=None):
     return Mb, Mp
 
 
-def face_out(P, t_out):
+def face_out(P, t_out, raw=False):
     b = P.track.at(P.tl.o2s(min(t_out, P.tl.dur - 1e-3)))
     if b is None:
         return None
     Mb, Mp = xforms(P, t_out)
     M = compose(Mp, Mb) if Mp is not None else Mb
+    if not raw and getattr(P, 'gfx_ready', False):                 # v8: moved down / shrunk / under the plan
+        if plan_cover(P, t_out) > 0.99:
+            return None
+        G = gfx_matrix(P, t_out)
+        if G is not None:
+            M = compose(G, M)
     x0, y0 = M[0, 0] * b[0] + M[0, 2], M[1, 1] * b[1] + M[1, 2]
     x1, y1 = M[0, 0] * b[2] + M[0, 2], M[1, 1] * b[3] + M[1, 2]
     return (x0, y0, x1, y1)
@@ -1737,6 +1906,8 @@ def hook_clause(P):
 
 def make_hook_text(P):
     """v1 hook (box style): up to 6 words of the first clause."""
+    if getattr(P, 'hook_words', None):                                  # v8
+        return ' '.join(P.hook_words).upper()
     clean, q = hook_clause(P)
     if not clean:
         return None
@@ -1767,6 +1938,10 @@ def hb_fit(words):
 
 def make_hook_behind_text(P):
     """BIG 2-line hook from his first clause, lead-ins dropped so it fits at ~140-160 px."""
+    if getattr(P, 'hook_words', None):                                  # v8: hook text from the graphics plan
+        fit = hb_fit([w.upper() for w in P.hook_words])
+        if fit:
+            return dict(lines=fit[0], em=min(fit[1], HB_MAX), text=' '.join(fit[0]))
     clean, q = hook_clause(P)
     if not clean:
         return None
@@ -1841,6 +2016,8 @@ def draw_hook_words(P, img, fi, bl, a_in):
     hb = P.hb
     for wd in hb['words']:
         s, a = word_pop(fi - wd['start'])
+        if getattr(P, 'hook_cover', False):              # v8i: frame 0 is the Instagram cover - whole hook at once
+            s, a = 1.0, 1.0
         if a <= 0:
             continue
         lspr, linf = hb['sprites'][wd['line']]
@@ -1850,7 +2027,7 @@ def draw_hook_words(P, img, fi, bl, a_in):
         spr, inf = wd['spr'], wd['inf']
         h, w = spr.shape[:2]
         ox, oy = w / 2.0 - inf['cap_x0'] - inf['text_w'] / 2.0, h / 2.0 - inf['cap_y0'] - inf['cap_h'] / 2.0
-        if fi - wd['start'] < 3:                                    # slight motion blur: a faint leading ghost
+        if fi - wd['start'] < 3 and not getattr(P, 'hook_cover', False):   # faint leading ghost (off for v8i)
             g = s * 1.07
             bl.blit_scaled(img, spr, wc + ox * g, yc + oy * g, g, 0.28 * a * a_in, 'hook')
         bl.blit_scaled(img, spr, wc + ox * s, yc + oy * s, s, a * a_in, 'hook')
@@ -2040,6 +2217,8 @@ def visual_candidates(P):
             continue
         parts, icon, label, prio = hit
         L = len(parts)
+        if icon == 'park' and k and re.search(r'car$', toks[k - 1]):      # v8g: "two-car park" is parking
+            icon, label = 'car', 'CAR PARK'
         if icon.startswith('badge'):                     # "First," / "Second" only when it starts a point
             raw = words[k]['w']
             lead = k == 0 or re.search(r'[.?!,:]$', words[k - 1]['w']) or re.search(r'[,:]$', raw)
@@ -2514,6 +2693,9 @@ def place_visuals(P):
             top = TOPMIN
             if hook_r is not None and a < P.hook_t1:
                 top = max(top, hook_r[3] + 44)
+            hds = [h for h in getattr(P, 'gfx_heads', []) if h['t0'] < b and h['t1'] > a and h.get('mode') != 'chest']
+            if hds:                                                      # v8g: under the one-line header
+                top = max(top, max(h['rect'][3] for h in hds) + 24)
             a_m = a + (HOOK_EASE / float(P.fps) if abs(a - P.hook_t1) < 1e-3 and P.hook_on else 0.0)
             segs.append((a, b, _regions(P, min(a_m, b - 0.04), b, top)))
         best = None
@@ -2699,30 +2881,90 @@ def solve_headroom(P):
 
 # ---- captions
 def cap_word(w):
-    return re.sub(r"[,.;:]+$", '', w)
+    return re.sub(r"[,.;:]+$", '', w).replace('-', ' ')            # v8b: "three bedroom", never "three-bedroom"
+
+
+def cap_dw(P, q):
+    return len(cap_word(P.words[q]['w']).split())
+
+
+def cap_row_w(P, g, em):
+    txt = ' '.join(cap_word(P.words[q]['w']) for q in g)
+    return tw('blk', txt, em) + KC_GAP * em * (len(g) - 1)
+
+
+def cap_rows(P, g, em):
+    """v8b: the phrase on 1 row, or split into 2 balanced rows; None if it does not fit."""
+    maxw = CAP_MAXW - 52
+    if cap_row_w(P, g, em) <= maxw:
+        return [list(g)]
+    best = None
+    keep = getattr(P, 'cap_keep', set())
+    for k in range(1, len(g)):
+        wa, wb = cap_row_w(P, g[:k], em), cap_row_w(P, g[k:], em)
+        if max(wa, wb) > maxw:
+            continue
+        sc = abs(wa - wb)
+        if len(g) >= 3 and (k == 1 or k == len(g) - 1):       # v8f: never one word alone on a row
+            sc += 5000
+        if (g[k - 1], g[k]) in keep:
+            sc += 2000
+        if best is None or sc < best[0]:
+            best = (sc, [list(g[:k]), list(g[k:])])
+    return best[1] if best else None
 
 
 def phrases_of(P):
-    """split each sentence into ONE-line phrases of 2-4 words (DP: best partition that fits the width)."""
+    """v8b: split each sentence into phrases of 3-8 words on 1 or 2 rows (DP); never 1-2 words left alone -
+    a short sentence ("Thank you.") joins its neighbour."""
     out = []
     em = P.cap_em
-    maxw = CAP_MAXW - 2 * 26
-    for s in P.sents:
-        ws = list(s)
+    sents = [list(s) for s in P.sents]
+    k = 0
+    while len(sents) > 1 and k < len(sents):
+        if sum(cap_dw(P, q) for q in sents[k]) <= 2:
+            if k + 1 < len(sents):
+                sents[k + 1] = sents[k] + sents[k + 1]
+            else:
+                sents[k - 1] = sents[k - 1] + sents[k]
+            sents.pop(k)
+            k = 0
+            continue
+        k += 1
+    wins = [(c['t0'] - 0.2, c['t1'] + 0.2, (c.get('rect_n') or (0, 0, CARD_WT * W, 0))) for c in
+            getattr(P, 'gfx_cards', []) if c['kind'] == 'photo' and c.get('shows')]
+
+    def tab_w(g):                                            # v8h: on a card the phrase must fit the tab (1 row)
+        t0_, t1_ = P.words[g[0]]['so'], P.words[g[-1]]['eo']
+        hit = [r for a, b, r in wins if t0_ < b and t1_ > a]
+        return min(r[2] - r[0] for r in hit) - 70 - 52 if hit else None
+    for ws in sents:
         n = len(ws)
+        total = sum(cap_dw(P, q) for q in ws)
         best = [0.0] + [1e18] * n
         back = [0] * (n + 1)
         for j in range(1, n + 1):
-            for size in range(1, 5):
+            for size in range(1, 9):
                 i = j - size
                 if i < 0:
                     break
                 g = ws[i:j]
-                txt = ' '.join(cap_word(P.words[q]['w']) for q in g)
-                if size > 1 and tw('blk', txt, em) > maxw:
+                kp = getattr(P, 'cap_keep', set())
+                if (j < n and (ws[j - 1], ws[j]) in kp) or (i > 0 and (ws[i - 1], ws[i]) in kp):
+                    continue                                    # v8f: "two car park property" stays together
+                dw = sum(cap_dw(P, q) for q in g)
+                rows = cap_rows(P, g, em) or cap_rows(P, g, em * 0.86)
+                if rows is None and size > 1:
+                    continue
+                tw_ = tab_w(g) if wins else None             # v8h: on a card tab it must fit 1-2 rows
+                if tw_ is not None and size > 1 and cap_row_w(P, g, 60) > tw_ and not any(
+                        cap_row_w(P, g[:k_], 60) <= tw_ and cap_row_w(P, g[k_:], 60) <= tw_ and
+                        (g[k_ - 1], g[k_]) not in kp for k_ in range(1, len(g))):
                     continue
                 gaps = [P.words[b]['so'] - P.words[a]['eo'] for a, b in zip(g[:-1], g[1:])]
-                cost = {1: 8.0, 2: 1.2, 3: 0.0, 4: 0.6}[size] + (5.0 if gaps and max(gaps) > 0.6 else 0.0)
+                cost = {1: 9.0, 2: 6.0, 3: 0.0, 4: 0.2, 5: 0.6, 6: 1.2, 7: 2.0}.get(dw, 3.0 + dw - 8)
+                cost += 60.0 if (dw <= 2 and total > dw) else 0.0
+                cost += (1.2 if rows and len(rows) == 2 else 0.0) + (5.0 if gaps and max(gaps) > 0.6 else 0.0)
                 if best[i] + cost < best[j]:
                     best[j], back[j] = best[i] + cost, i
         groups, j = [], n
@@ -2733,9 +2975,37 @@ def phrases_of(P):
     return out
 
 
+def split_for_tab(P, g, maxw, em):
+    """v8h: a caption that will sit on a card's title tab is split into phrases of >= 3 words that fit the tab
+    on one row (never one or two words left alone; "keep" phrases stay together)."""
+    n = len(g)
+    if n < 6 or cap_row_w(P, g, em) <= maxw:
+        return [g]
+    kp = getattr(P, 'cap_keep', set())
+    best = [0.0] + [1e18] * n
+    back = [0] * (n + 1)
+    for j in range(3, n + 1):
+        for i in range(0, j - 2):
+            if best[i] >= 1e17 or (i > 0 and (g[i - 1], g[i]) in kp):
+                continue
+            wd = cap_row_w(P, g[i:j], em)
+            cost = 1.0 + (0.0 if wd <= maxw else 100.0 + (wd - maxw))
+            if best[i] + cost < best[j]:
+                best[j], back[j] = best[i] + cost, i
+    if best[n] >= 1e17:
+        return [g]
+    out, j = [], n
+    while j > 0:
+        out.insert(0, g[back[j]:j])
+        j = back[j]
+    return out
+
+
 def layout_captions(P):
     caps = []
     groups = phrases_of(P)
+    wins = [(c['t0'] - 0.2, c['t1'] + 0.2, (c.get('rect_n') or (0, 0, CARD_WT * W, 0))) for c in
+            getattr(P, 'gfx_cards', []) if c['kind'] == 'photo' and c.get('shows')]
     for gi, g in enumerate(groups):
         t0 = P.words[g[0]]['so']
         nxt = P.words[groups[gi + 1][0]]['so'] if gi + 1 < len(groups) else None
@@ -2746,10 +3016,23 @@ def layout_captions(P):
         txts = [cap_word(P.words[q]['w']) for q in g]
         full = ' '.join(txts)
         em = P.cap_em
-        kg = KC_GAP * (len(txts) - 1) if (P.opt.kinetic_captions and P.opt.big_captions) else 0.0
-        while tw('blk', full, em) + kg * em > CAP_MAXW - 52 and em > 56:
+        rows = cap_rows(P, g, em)
+        while rows is None and em > 0.80 * P.cap_em:
             em -= 2
-        caps.append(dict(words=g, txts=txts, text=full, t0=t0, t1=t1, em=em, w=tw('blk', full, em) + kg * em))
+            rows = cap_rows(P, g, em)
+        rows = rows or [list(g)]
+        if len(rows) > 1 and min(len(r) for r in rows) == 1:      # v8h: no word left alone on a row - one row a
+            for e2 in range(int(em) - 2, int(max(60, 0.70 * P.cap_em)) - 1, -2):   # smaller (>= 60 px), or a better split
+                if max(60, e2) == e2 and cap_row_w(P, g, e2) <= CAP_MAXW - 52:
+                    em, rows = e2, [list(g)]
+                    break
+            else:
+                if len(g) >= 4:
+                    k_ = max(range(2, len(g) - 1), key=lambda q: -abs(cap_row_w(P, g[:q], em) - cap_row_w(P, g[q:], em)))
+                    if max(cap_row_w(P, g[:k_], em), cap_row_w(P, g[k_:], em)) <= CAP_MAXW - 52:
+                        rows = [list(g[:k_]), list(g[k_:])]
+        caps.append(dict(words=g, txts=txts, text=full, t0=t0, t1=t1, em=em, rows=rows,
+                         w=max(cap_row_w(P, r, em) for r in rows)))
     for c in caps:
         place_caption(P, c)
     return caps
@@ -2758,15 +3041,36 @@ def layout_captions(P):
 def place_caption(P, c, extra_drop=0.0):
     em = c['em']
     fsx = faces_out(P, c['t0'], c['t1'], 0.04)
+    if getattr(P, 'gfx_ready', False):                  # v8b: under a card the caption moves to the navy strip
+        fsx = [(t, f) for t, f in fsx if gfx_cap_mode(P, t) is None]
     fb = max([f[3] for _, f in fsx], default=0.0)
     ch = cap_h('blk', em)
     pad_y, pad_x = 16, 26
-    hbox = ch + 0.22 * em + 2 * pad_y
-    top = max(fb + 40 + extra_drop + 0.025 * hbox, CAP_MIN_Y)
-    if broll_overlaps(P, c['t0'], c['t1']):              # v6: lowest line during B-roll, the bubble sits above it
+    nr = len(c.get('rows', [1]))
+    c['line_h'] = ch + 0.42 * em
+    hbox = ch + 0.22 * em + 2 * pad_y + (nr - 1) * c['line_h']
+    top = max(fb + 40 + extra_drop + 0.025 * hbox, 0.5 * (CAP_CY0 + CAP_CY1) - hbox / 2)   # v8g: centre ~78 %
+    if broll_overlaps(P, c['t0'], c['t1']):              # v6 B-roll: lowest line
         top = CAP_MAX_Y
-    if top + hbox > CAP_MAX_Y - 0.025 * hbox:
+    if gfx_plan_overlaps(P, c['t0'], c['t1']):          # v8b: under the plan panel AND under his chin
+        top = max(top, max(x['rect'][3] for x in P.gfx_cards if x['kind'] == 'plan') + 24)
+    over = top + hbox > CAP_MAX_Y - 0.025 * hbox
+    if over:
         top = CAP_MAX_Y - 0.025 * hbox - hbox
+    if (over and c.get('rows') is not None
+            and em > 0.70 * P.cap_em):
+        # v8b: no room under his chin -> smaller caption (one row if it fits), never on his face
+        em2 = em - 4
+        rows = cap_rows(P, c['words'], em2)
+        if rows is not None and len(rows) > 1 and cap_rows(P, c['words'], em2 * 0.92) is not None \
+                and len(cap_rows(P, c['words'], em2 * 0.92)) == 1:
+            em2, rows = em2 * 0.92, cap_rows(P, c['words'], em2 * 0.92)
+        if rows is not None:
+            c['em'], c['rows'] = em2, rows
+            c['w'] = max(cap_row_w(P, r, em2) for r in rows)
+            c.pop('kc', None)
+            P.capcache = {}
+            return place_caption(P, c, extra_drop)
     box = (CAP_CX - c['w'] / 2 - pad_x, top, CAP_CX + c['w'] / 2 + pad_x, top + hbox)
     c.update(cx=CAP_CX, cy=top + hbox / 2, box_rect=box, face_bottom=fb, faces=fsx, pad=(pad_x, pad_y))
 
@@ -2799,7 +3103,7 @@ def self_check(P):
         hit = [f for _, f in c['faces'] if rect_hit(brs, f)]
         chk(not hit, 'caption %02d "%s"  y %d-%d  face bottom %d  -> %s' % (
             i + 1, c['text'], brs[1], brs[3], c['face_bottom'], 'clear of face' if not hit else 'OVERLAPS FACE'))
-        chk(brs[3] <= CAP_MAX_Y + 0.5, 'caption %02d bottom %d <= 75%% (%d)' % (i + 1, brs[3], CAP_MAX_Y))
+        chk(brs[3] <= CAP_MAX_Y + 0.5, 'caption %02d bottom %d <= 85%% (%d)' % (i + 1, brs[3], CAP_MAX_Y))
         chk(br[0] >= CAP_X0 - 0.5 and br[2] <= CAP_X1 + 0.5,
             'caption %02d x %d-%d inside 6%%-82%% (%d-%d)' % (i + 1, br[0], br[2], CAP_X0, CAP_X1))
     for gi, g in enumerate(P.visuals):
@@ -2948,7 +3252,7 @@ def plan_transitions(P):
         prevD = P.transitions[-1]['D'] if P.transitions else 0
         if (t - last) * fpsf < (prevD + D) / 2.0 + 2:
             continue
-        if forced or count >= pattern[pi]:
+        if forced:                                         # v8h: only at B-roll in / out; other cuts are clean
             P.transitions.append(dict(t=t, f=int(math.ceil(t * fpsf - 1e-6)), type=typ, D=D, why=why,
                                       dir=1 if len(P.transitions) % 2 == 0 else -1))
             if not forced:
@@ -2978,35 +3282,17 @@ def leak_layer(p):
 
 
 def apply_transition(P, img, fi, stats=None):
+    """v8h: a soft crossfade over 4 frames from the last frame before the cut - no zoom blur, no whip blur, no
+    light-leak flash (his face stays sharp)."""
     for tr in getattr(P, 'transitions', []):
-        h = tr['D'] // 2
+        if fi == tr['f'] - 1:
+            P.xf_hold = img.copy()
         d = fi - tr['f']
-        if not (-h <= d < h):
-            continue
-        e = (h + d + 1) / float(h) if d < 0 else (h - d) / float(h)   # 1/h .. 1 .. 1/h, peak on both cut frames
-        e = e ** 1.3
-        if stats is not None:
-            stats.setdefault('tr_frames', []).append((fi, tr['type'], round(e, 2)))
-        if tr['type'] == 'zoom':
-            s = 1 + 0.16 * e
-            cx, cy = W / 2.0, H * 0.42
-            M = np.array([[s, 0, cx * (1 - s)], [0, s, cy * (1 - s)]], np.float32)
-            img = cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
-            img = zoom_blur(img, cx, cy, 1 + 0.11 * e, 6)
-        elif tr['type'] == 'whip':
-            sgn = tr['dir'] * (-1 if d < 0 else 1)                       # out: slides away, in: arrives
-            dx = sgn * 0.32 * W * e * e
-            M = np.array([[1, 0, dx], [0, 1, 0]], np.float32)
-            img = cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
-            L = int(9 + 190 * e)
-            img = cv2.blur(img, (L, 1))
-        else:                                                           # light-leak sweep over 8 frames
-            p = (d + h + 0.5) / float(2 * h)
-            lay = leak_layer(p) * (0.92 * e)
-            f = img.astype(np.float32) / 255.0
-            f = 1 - (1 - f) * (1 - lay)                                 # screen blend
-            f = f * (1 + 0.10 * e)
-            img = np.clip(f * 255, 0, 255).astype(np.uint8)
+        if 0 <= d < tr['D'] and getattr(P, 'xf_hold', None) is not None:
+            a = (d + 1) / float(tr['D'] + 1)
+            if stats is not None:
+                stats.setdefault('tr_frames', []).append((fi, tr['type'], round(a, 2)))
+            img = cv2.addWeighted(P.xf_hold, 1 - a, img, a, 0)
     return img
 
 
@@ -3063,6 +3349,7 @@ def pace_events(P, final=False):
         ev += [(b['t0'], 'B-roll in'), (b['t1'], 'B-roll out')]
     ev += [(g['t0'], 'visual') for g in getattr(P, 'visuals', [])]
     ev += [(b['t0'], 'big word') for b in getattr(P, 'bigwords', [])]
+    ev += gfx_events(P)                                                   # v8
     if final:
         ev += [(tr['t'], 'transition') for tr in getattr(P, 'transitions', [])]
         ev += [(im['t'], 'impact') for im in getattr(P, 'impacts', [])]
@@ -3075,18 +3362,25 @@ def pace_gaps(P, final=False):
     return [(round(b - a, 2), a, b) for a, b in zip(ts[:-1], ts[1:])], end
 
 
+def _edge_face(P, t, span=2.0):
+    """v8g: his face is near the frame edge around t (gfx_limit_zones would cancel a punch-in there)."""
+    fs = P.track.span(P.tl.o2s(t), P.tl.o2s(min(P.tl.dur - 1e-3, t + span)))
+    return any(f['x'] < EDGE5 * W or f['x'] + f['w'] > (1 - EDGE5) * W for f in fs)
+
+
 def plan_pace(P):
     """fill every stretch > 2.5 s without a change with a punch-in cut (alternate framing) at a word start.
     Never in the hook, a B-roll, a spoken visual, a big word or the call to action."""
     P.pace_added = []
     if not P.opt.pace or not P.words or P.ctype == 'WALKTHROUGH':
         return []
-    lv = LEVELS[P.ctype]
+    lv = levels_of(P)
     fpsf = float(P.fps)
     hook_end = (P.hook_t1 + HOOK_EASE / fpsf + 0.2) if P.hook_on else 1.6
     busy = [(g['t0'] - 0.15, g['t1'] + 0.15) for g in P.visuals] + \
            [(b['t0'] - 0.15, b['t1'] + 0.15) for b in P.bigwords] + \
-           [(b['t0'] - 0.3, b['t1'] + 0.3) for b in P.broll]
+           [(b['t0'] - 0.3, b['t1'] + 0.3) for b in P.broll] + \
+           [(c['t0'] - 0.3, c['t1'] + 0.3) for c in getattr(P, 'gfx_cards', [])]       # v8: no punch-in under a card
     for _ in range(40):
         gaps, end = pace_gaps(P)
         gaps = [g for g in gaps if g[0] > PACE_MAX + 1e-6]
@@ -3098,14 +3392,15 @@ def plan_pace(P):
             target = a + g / n
             opts = [w['so'] - 0.03 for w in P.words
                     if a + 0.9 < w['so'] - 0.03 < b - 0.9 and w['so'] > hook_end
-                    and not any(x0 <= w['so'] <= x1 for x0, x1 in busy)]
+                    and not any(x0 <= w['so'] <= x1 for x0, x1 in busy)
+                    and not (getattr(P, 'gfx_on', False) and _edge_face(P, w['so'] - 0.03))]   # v8g: no zoom there
             for c in sorted(opts, key=lambda c: abs(c - target)):
                 k = next((i for i, z in enumerate(P.zones) if z['t0'] < c < z['t1']), None)
                 if k is None:
                     continue
                 z = P.zones[k]
                 nxt = P.zones[k + 1]['z'] if k + 1 < len(P.zones) else None
-                choice = [(nm, lv[nm]) for nm in ('TIGHT', 'WIDE', 'FIRST')
+                choice = [(nm, lv[nm]) for nm in ('TIGHT', 'WIDE', 'FIRST', 'KEY')
                           if abs(lv[nm] - z['z']) > 0.03 and (nxt is None or abs(lv[nm] - nxt) > 0.03)]
                 if not choice:
                     continue
@@ -3121,6 +3416,8 @@ def plan_pace(P):
         if not done:
             break
     refresh_crops(P)
+    gl, _ = pace_gaps(P)                                   # v8h: what is still too long, and why
+    P.pace_blocked = [(a, b) for g, a, b in gl if g > PACE_MAX + 0.05]
     return P.pace_added
 
 
@@ -3180,13 +3477,18 @@ def _layer(draw_fn):
 
 def make_end_card(P, last_frame, headshot):
     """v1 end card content, split into layers for the animation. Returns (bg, layers, rects)."""
-    base = cv2.GaussianBlur(last_frame, (0, 0), 28)
-    base = (base.astype(np.float32) * 0.60).astype(np.uint8)
+    # v8c: the real last frame, not blurred - darkened with a soft gradient so logo, name and phone read
+    gy = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
+    dark = 0.25 + 0.55 * np.clip((gy - 0.45) / 0.30, 0, 1) ** 1.1
+    base = (last_frame.astype(np.float32) * (1 - dark) + np.array(NAVY[::-1], np.float32) * dark * 0.35)
+    base = base.clip(0, 255).astype(np.uint8)
     fxb, fblk = FONTS['xb'], FONTS['blk']
     rects, layers = {}, {}
-    bar_cy, bar_h, bar_x0, bar_x1 = int(0.615 * H), 128, 70, W - 70
-    circ_d, ring = 236, 6
-    cx = W // 2
+    # v8g: the bar ends before Instagram's right 12 %; the block is centred on the bar (a little left of centre)
+    bar_x0, bar_x1 = int(0.04 * W), int(IG_RIGHT * W - 16)
+    bar_cy, bar_h = int(0.615 * H), 128
+    circ_d, ring = 220, 6
+    cx = (bar_x0 + bar_x1) // 2
     R = circ_d // 2
 
     def shadow_text(d, xy, text, fnt, fill, sh):
@@ -3252,6 +3554,35 @@ def make_end_card(P, last_frame, headshot):
     rects['headshot'] = (cx - R - ring, bar_cy - R - ring, cx + R + ring, bar_cy + R + ring)
     rects['tagline'] = (cx - tw_ / 2, tag_cy - 30, cx + tw_ / 2, tag_cy + 30)
     rects['brand'] = (cx - bw / 2, pill_cy - bh / 2, cx + bw / 2, pill_cy + bh / 2)
+    # v8g: the whole block below his face (logo and text never over it, 3 % gap) and above IG's bottom 15 %;
+    # if it does not fit there it is scaled down (not below 60 %) around its centre line
+    top_ = min(r[1] for r in rects.values())
+    bot_ = max(r[3] for r in rects.values())
+    fb_ = getattr(P, 'end_face_bottom', None)
+    want = max(0.62 * H, (fb_ + 0.03 * H) if fb_ else 0)
+    lim = IG_BOTTOM * H - 6
+    k = clamp((lim - want) / float(bot_ - top_), 0.6, 1.0)
+    if k < 0.999:
+        for k_ in list(layers):
+            spr_, x_, y_ = layers[k_]
+            if spr_ is None:
+                continue
+            hh_, ww_ = spr_.shape[:2]
+            spr2 = cv2.resize(spr_, (max(1, int(round(ww_ * k))), max(1, int(round(hh_ * k)))),
+                              interpolation=cv2.INTER_AREA)
+            layers[k_] = (spr2, cx + (x_ - cx) * k, top_ + (y_ - top_) * k)
+        for k_ in list(rects):
+            r = rects[k_]
+            rects[k_] = (cx + (r[0] - cx) * k, top_ + (r[1] - top_) * k, cx + (r[2] - cx) * k, top_ + (r[3] - top_) * k)
+        bot_ = top_ + (bot_ - top_) * k
+    off = clamp(want - top_, -top_ + TOP_SAFE, lim - bot_)
+    for k_ in list(layers):
+        spr_, x_, y_ = layers[k_]
+        layers[k_] = (spr_, x_, y_ + off)
+    for k_ in list(rects):
+        r = rects[k_]
+        rects[k_] = (r[0], r[1] + off, r[2], r[3] + off)
+    P.end_scale = k
     return base, layers, rects
 
 
@@ -3390,7 +3721,7 @@ def draw_caption(P, fr, t, bl, stats):
             c['bg_lum'] = float((g > 170).mean())
             c['bg_edges'] = float((cv2.Canny(g, 80, 160) > 0).mean())
             c['boxed'] = c['bg_lum'] > 0.12 or c['bg_edges'] > 0.07 or broll_overlaps(P, c['t0'], c['t1'])
-        if P.opt.kinetic_captions and P.opt.big_captions:              # v7 word-by-word pop
+        if (P.opt.kinetic_captions and P.opt.big_captions) or len(c.get('rows') or [1]) > 1:   # v7 pop / v8b 2 rows
             draw_caption_kinetic(P, fr, t, bl, c)
             stats['cap_frames'] += 1
             return
@@ -3417,6 +3748,66 @@ def draw_caption(P, fr, t, bl, stats):
         return
 
 
+def gfx_caption(P, img, t, bl, stats):
+    """v8b: under a photo card the caption sits in the navy strip under the card; hidden during the 5-frame slide."""
+    mode = gfx_cap_mode(P, t) if getattr(P, 'gfx_on', False) else None
+    if mode == 'hide':
+        return
+    ti = getattr(P, 'title', None)
+    if ti is not None and ti['where'] == 'chest' and t < TITLE_T1 + 4.0 / float(P.fps):
+        return                                       # v8i: the selfie cover title takes the caption's place (2.2 s)
+    c = next((c for c in P.caps if c['t0'] <= t < c['t1']), None)
+    if c is None or mode is None:
+        draw_caption(P, img, t, bl, stats)
+        if c is not None:
+            stats.setdefault('cap_draw', []).append((t, c['box_rect']))
+        return
+    skey = (round(mode[1]), round(mode[2]))
+    strips = (c.get('_strip') or {}).get(skey)
+    if strips is None:                                  # v8h: the caption is a title tab ON the card's top edge;
+        words = list(c['words'])                        # a phrase too long for one row adds its 2nd row INSIDE
+        maxw = mode[3] - 52                             # the card (downward - never toward his face)
+        em = max(60, min(c['em'], CARD_CAP_EM))
+        while em > 60 and cap_row_w(P, words, em) > maxw:
+            em -= 2
+        rows = [words]
+        if cap_row_w(P, words, em) > maxw and len(words) > 1:
+            best = None
+            for k in range(1, len(words)):
+                r1, r2 = words[:k], words[k:]
+                dw1, dw2 = sum(cap_dw(P, q) for q in r1), sum(cap_dw(P, q) for q in r2)
+                wmax = max(cap_row_w(P, r1, em), cap_row_w(P, r2, em))
+                sc = (0 if wmax <= maxw else 1000 + wmax) + (50 if min(dw1, dw2) < 2 else 0) + abs(dw1 - dw2)
+                if (words[k - 1], words[k]) in getattr(P, 'cap_keep', set()):
+                    sc += 500
+                if best is None or sc < best[0]:
+                    best = (sc, [r1, r2])
+            rows = best[1]
+        w = max(cap_row_w(P, r, em) for r in rows)
+        ch = cap_h('blk', em)
+        lh = ch + 0.42 * em
+        hbox1 = ch + 0.22 * em + 32
+        cy0, cx = mode[1], mode[2]
+        cy = cy0 + (len(rows) - 1) * lh / 2.0
+        c2 = dict(c, em=em, rows=rows, words=words, txts=list(c['txts']), w=w, cx=cx, cy=cy, line_h=lh, boxed=True,
+                  tab=True, box_rect=(cx - w / 2 - 26, cy0 - hbox1 / 2, cx + w / 2 + 26,
+                                      cy0 + hbox1 / 2 + (len(rows) - 1) * lh), pad=(26, 16))
+        c2.pop('kc', None)
+        strips = [c2]
+        if os.environ.get('NR_TAB_DEBUG'):
+            log('      tab rows: %s | keep %s' % (' / '.join(' '.join(P.words[q]['w'] for q in r) for r in rows),
+                                                [k_ for k_ in getattr(P, 'cap_keep', set()) if k_[0] in words]))
+        c.setdefault('_strip', {})[skey] = strips
+    c2 = strips[0]
+    for cc in strips:
+        if t >= P.words[cc['words'][0]]['so'] - 1e-3:
+            c2 = cc
+    draw_caption_kinetic(P, img, t, bl, c2)
+    stats['cap_frames'] += 1
+    stats.setdefault('cap_draw', []).append((t, c2['box_rect']))
+    stats.setdefault('tab_draw', []).append((t, c2['box_rect']))
+
+
 def kc_assets(P, c):
     boxed = bool(c.get('boxed'))
     if c.get('kc') and c['kc'][0] == boxed:
@@ -3424,9 +3815,17 @@ def kc_assets(P, c):
     em = c['em']
     f = font('blk', em)
     words = []
+    rows = c.get('rows') or [list(c['words'])]
+    rowof = {}
+    for r, rw in enumerate(rows):
+        for q in rw:
+            rowof[q] = r
     for k, tx in enumerate(c['txts']):
-        xl = f.getlength(' '.join(c['txts'][:k]) + (' ' if k else '')) + k * KC_GAP * em
-        words.append(dict(xl=xl, w=f.getlength(tx),
+        r = rowof.get(c['words'][k], 0)
+        ks = [kk for kk in range(len(c['txts'])) if rowof.get(c['words'][kk], 0) == r and kk < k]
+        prev = [c['txts'][kk] for kk in ks]
+        xl = f.getlength(' '.join(prev) + (' ' if prev else '')) + len(prev) * KC_GAP * em
+        words.append(dict(xl=xl, w=f.getlength(tx), row=r, roww=cap_row_w(P, rows[r], em),
                           white=text_sprite([(tx, WHITE)], 'blk', em, shadow=(0, 5, 9, 0.62, BLACK)),
                           orange=text_sprite([(tx, ORANGE)], 'blk', em, shadow=(0, 5, 9, 0.62, BLACK))))
     c['kc'] = (boxed, dict(words=words, box={} if boxed else None))
@@ -3434,13 +3833,17 @@ def kc_assets(P, c):
 
 
 def kc_box(A, c, bw):
-    """Navy 70 % box of width bw (cached in 6 px steps) - it grows with the words that are already shown."""
+    """Navy 70 % box of width bw (cached in 6 px steps) - it grows with the words that are already shown.
+    v8g: on a card it is the card's title tab - navy 94 %, an orange line along its bottom edge."""
     bw = int(math.ceil(bw / 6.0) * 6)
     if bw not in A['box']:
         em = c['em']
         bh = cap_h('blk', em) + 2 * c['pad'][1] + 0.10 * em
         img = Image.new('RGBA', (bw + 2, int(bh) + 2), (0, 0, 0, 0))
-        ImageDraw.Draw(img).rounded_rectangle([0, 0, bw, bh], 14, fill=NAVY + (int(255 * 0.70),))
+        dd = ImageDraw.Draw(img)
+        dd.rounded_rectangle([0, 0, bw, bh], 14, fill=NAVY + (int(255 * (0.94 if c.get('tab') else 0.70)),))
+        if c.get('tab'):
+            dd.rectangle([14, bh - 5, bw - 14, bh - 1], fill=ORANGE + (255,))
         A['box'][bw] = pil_to_pm(img)
     return A['box'][bw]
 
@@ -3455,7 +3858,28 @@ def draw_caption_kinetic(P, fr, t, bl, c):
     X0 = c['cx'] - c['w'] / 2.0
     started = [k for k, q in enumerate(c['words']) if t >= P.words[q]['so'] - 1e-3] or [0]
     j = started[-1]
-    if A['box'] is not None:
+    nr = len(c.get('rows') or [1])
+    if A['box'] is not None and nr > 1:                 # v8c: 2 rows - the box covers only the words shown so far
+        x0s, x1s, rmax = [], [], 0
+        for k in started:
+            wd = A['words'][k]
+            rx0 = c['cx'] - wd['roww'] / 2.0
+            x0s.append(rx0 + wd['xl'])
+            x1s.append(rx0 + wd['xl'] + wd['w'] * 1.04)
+            rmax = max(rmax, wd['row'])
+        px, py = c['pad']
+        bx0, bx1 = min(x0s) - px, max(x1s) + px
+        top_ = cym - (nr - 1) / 2.0 * c['line_h'] - ch / 2.0 - py
+        bot_ = cym + (rmax - (nr - 1) / 2.0) * c['line_h'] + ch / 2.0 + py + 0.10 * em
+        key = ('g', int(round((bx1 - bx0) / 6.0)), int(round(bot_ - top_)))
+        if key not in A['box']:
+            bw_, bh = key[1] * 6, key[2]
+            img_ = Image.new('RGBA', (int(bw_) + 2, int(bh) + 2), (0, 0, 0, 0))
+            ImageDraw.Draw(img_).rounded_rectangle([0, 0, bw_, bh], 14, fill=NAVY + (int(255 * 0.70),))
+            A['box'][key] = pil_to_pm(img_)
+        box = A['box'][key]
+        bl.blit_scaled(fr, box, (bx0 + bx1) / 2.0, (top_ + bot_) / 2.0, 1.0, 1.0, 'caption')
+    elif A['box'] is not None:
         f0 = (t - c['t0']) * fpsf
         s = 0.90 + 0.10 * ease_out((f0 + 1) / 4.0)
         bx0 = c['box_rect'][0]
@@ -3479,10 +3903,13 @@ def draw_caption_kinetic(P, fr, t, bl, c):
             tn = max(c['t0'], P.words[c['words'][k + 1]]['so'])
             s = 1.08 - 0.08 * ease_io(((t - tn) * fpsf + 1) / 3.0)
             spr, inf = A['words'][k]['white']
-        wc = X0 + A['words'][k]['xl'] + A['words'][k]['w'] / 2.0
+        wd = A['words'][k]
+        rx0 = c['cx'] - wd['roww'] / 2.0 if nr > 1 else X0
+        ry = cym + (wd['row'] - (nr - 1) / 2.0) * c.get('line_h', 0)
+        wc = rx0 + wd['xl'] + wd['w'] / 2.0
         h, w = spr.shape[:2]
         ox, oy = w / 2.0 - inf['cap_x0'] - inf['text_w'] / 2.0, h / 2.0 - inf['cap_y0'] - inf['cap_h'] / 2.0
-        bl.blit_scaled(fr, spr, wc + ox * s, cym + oy * s, s, 1.0, 'caption')
+        bl.blit_scaled(fr, spr, wc + ox * s, ry + oy * s, s, 1.0, 'caption')
 
 
 # ------------------------------------------------------------------ v6: SHOW THE HOME WHILE HE TALKS (B-roll)
@@ -3994,6 +4421,2704 @@ def draw_bubble(P, fr, t, b, upright_frame, mask_full_):
     return r1
 
 
+# ================================================================== v8 GRAPHICS PLAN  (--graphics plan.json)
+# Topic header (line-icon between orange hairlines, letter-spaced kicker, Montserrat Bold headline), numbered tips,
+# photo cards (rounded, orange hairline border, soft shadow, slight 3D tilt, Ken Burns, rise in from his chest),
+# floor-plan reveal (navy + glow, room outline + soft fill). Umesh is moved down / shrunk so nothing covers his face;
+# the gap is filled with a blurred, darkened copy of the frame. Without --graphics nothing here runs (= v7).
+HDR_SIDE, HDR_KICK_C, HDR_HEAD_C = 40, 34, 52   # v8e compact pill
+HDR_SELLER_EM, HDR_SELLER_MIN = 104, 80          # v8f Seller-Tips header
+HDR_TOP = TOP_SAFE + 10                # header top; nothing above TOP_SAFE except the progress bar
+HDR_ICON = 40                         # line-icon / number circle size (px)
+HDR_LINE = 96                         # length of each orange hairline (px)
+HDR_KICK_EM, HDR_KICK_MIN, HDR_HEAD_EM, HDR_HEAD_MIN = 44, 40, 80, 72   # v8c: kicker >= 40 px bold, headline >= 72 px
+HDR_TRACK = 0.22                      # kicker letter spacing (em)
+HDR_IN_F, HDR_OUT_F, HDR_RISE, HDR_LAG, HDR_DELAY = 8, 3, 0, 1, 0   # rise in 9 f (+1 f stagger per line)
+HDR_FACE_GAP, HDR_SCALE_MIN = 14, 0.0   # header stays this far above the top of his face; smallest header scale
+SPLIT_Y = 886                         # 46 %        # photo card: navy panel (header + card) above, his normal video below
+CARD_TOP = 388                        # v8c: under the header, inside the navy panel
+HAIR_K, CHIN_K, HEADROOM = 0.27, 0.06, 0.03 * H   # hair ~0.27 face-heights above the face box, chin ~0.06 above
+                                      # its bottom (measured on this footage); >= 3 % room above his hair
+CARD_W, CARD_H = 960, 360             # split card (20 % - 39 %); captions sit in the navy strip under it
+CARD_FW, CARD_FH = 1000, 960          # full card (his face not in the shot)
+CARD_R, CARD_BORDER, CARD_KB, CARD_MIN, CARD_SLIDE_F = 28, 3, 0.07, 0.9, 5
+CARD_IN_F, CARD_OUT_F, CARD_AWAY_F, EDGE5 = 12, 8, 6, 0.05   # v8e cards: 12 f in, 8 f out
+CARD_CAP_EM, CARD_CAP_GAP = 64, 28
+CARD_MIN_ON = 2.0                     # v8h: every photo card is on screen at least 2.0 s
+CARD_HOLD = 2.8                       # v8g: default time a photo card stays up (until the next topic at the latest)
+IG_BOTTOM, IG_RIGHT, IG_TOP = 0.85, 0.88, 0.08     # v8f Instagram safe zones
+CARD_TILT = (3.0, -5.0)
+PLAN_W, PLAN_TOP, PLAN_HL_DELAY, PLAN_HL_F = 900, 250, 0.35, 10
+GFX_TYPES = ('header', 'tip', 'photo', 'plan')
+LINE_ICONS = ('house', 'tag', 'people', 'pool', 'sun', 'map-pin', 'key', 'star', 'checklist', 'calendar', 'phone',
+              'bed', 'bath', 'car', 'kitchen', 'expand')   # the 15 asked for + "expand" (block / land size)
+GFX_GLUE = {'&', '+', '·', '-', '/', '|', 'and', 'a', 'the', 'of'}
+
+
+
+# ---- line icons (drawn in code, 100x100 grid, no downloads)
+def line_icon(key, px, rgb=WHITE, sw=6.5):
+    """thin line-icon -> PIL RGBA (px x px), 4x supersampled, round caps."""
+    ss = 4
+    S = px * ss / 100.0
+    m = Image.new('L', (px * ss, px * ss), 0)
+    d = ImageDraw.Draw(m)
+    w = max(2, int(round(sw * S)))
+
+    def L(*pts, closed=False):
+        pts = list(pts) + ([pts[0]] if closed else [])
+        d.line([(x * S, y * S) for x, y in pts], fill=255, width=w, joint='curve')
+        for x, y in pts:
+            d.ellipse([x * S - w / 2.0, y * S - w / 2.0, x * S + w / 2.0, y * S + w / 2.0], fill=255)
+
+    def C(cx, cy, r, a0=0, a1=360):
+        d.arc([(cx - r) * S - w / 2.0, (cy - r) * S - w / 2.0, (cx + r) * S + w / 2.0, (cy + r) * S + w / 2.0],
+              a0, a1, fill=255, width=w)
+
+    def DOT(cx, cy, r):
+        d.ellipse([(cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S], fill=255)
+
+    def wave(y, x0=10, x1=90, amp=4.0, per=20.0):
+        L(*[(x, y + amp * math.sin((x - x0) / per * 2 * math.pi)) for x in np.linspace(x0, x1, 33)])
+
+    k = key
+    if k == 'house':
+        L((10, 48), (50, 14), (90, 48)); L((22, 40), (22, 86), (78, 86), (78, 40)); L((42, 86), (42, 62), (58, 62), (58, 86))
+    elif k == 'tag':
+        L((14, 50), (50, 14), (86, 14), (86, 50), (50, 86), closed=True); C(68, 32, 6)
+    elif k == 'people':
+        C(36, 32, 12); C(36, 82, 24, 180, 360); C(70, 36, 9); L((62, 62), (70, 60)); C(70, 80, 18, 250, 360)
+    elif k == 'pool':
+        L((34, 60), (34, 22)); C(42, 22, 8, 180, 360); L((58, 60), (58, 22)); C(66, 22, 8, 180, 360)
+        L((34, 34), (58, 34)); L((34, 48), (58, 48)); wave(72); wave(86)
+    elif k == 'sun':
+        C(50, 50, 15)
+        for a in range(0, 360, 45):
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            L((50 + 26 * ca, 50 + 26 * sa), (50 + 37 * ca, 50 + 37 * sa))
+    elif k == 'map-pin':
+        C(50, 38, 25, 150, 360); C(50, 38, 25, 0, 30)
+        L((50 + 25 * math.cos(math.radians(150)), 38 + 25 * math.sin(math.radians(150))), (50, 90),
+          (50 + 25 * math.cos(math.radians(30)), 38 + 25 * math.sin(math.radians(30))))
+        C(50, 38, 9)
+    elif k == 'key':
+        C(28, 50, 16); L((44, 50), (90, 50)); L((76, 50), (76, 64)); L((88, 50), (88, 60))
+    elif k == 'star':
+        pts = []
+        for i in range(10):
+            r = 40 if i % 2 == 0 else 17
+            a = math.radians(-90 + 36 * i)
+            pts.append((50 + r * math.cos(a), 54 + r * math.sin(a)))
+        L(*pts, closed=True)
+    elif k == 'checklist':
+        for y in (24, 50, 76):
+            L((12, y), (18, y + 6), (29, y - 6)); L((42, y), (88, y))
+    elif k == 'calendar':
+        L((14, 24), (86, 24), (86, 86), (14, 86), closed=True); L((14, 42), (86, 42))
+        L((32, 14), (32, 30)); L((68, 14), (68, 30))
+        for x, y in ((32, 58), (50, 58), (68, 58), (32, 72), (50, 72)):
+            DOT(x, y, 4)
+    elif k == 'phone':
+        L((30, 10), (70, 10), (70, 90), (30, 90), closed=True); L((44, 20), (56, 20)); DOT(50, 80, 4)
+    elif k == 'bed':
+        L((12, 26), (12, 84)); L((12, 54), (88, 54), (88, 84)); L((12, 68), (88, 68)); L((20, 54), (20, 42), (40, 42), (40, 54))
+    elif k == 'bath':
+        L((8, 50), (92, 50)); L((16, 50), (16, 64), (28, 78), (72, 78), (84, 64), (84, 50))
+        L((30, 78), (26, 88)); L((70, 78), (74, 88)); L((24, 50), (24, 20), (38, 20), (38, 28))
+    elif k == 'car':
+        L((22, 70), (10, 70), (10, 54), (22, 50), (32, 32), (68, 32), (80, 50), (90, 54), (90, 70), (78, 70))
+        L((40, 70), (60, 70)); C(31, 70, 9); C(69, 70, 9); L((26, 50), (74, 50))
+    elif k == 'kitchen':
+        L((18, 44), (82, 44)); L((24, 44), (24, 76), (30, 84), (70, 84), (76, 76), (76, 44))
+        L((12, 52), (24, 52)); L((76, 52), (88, 52)); L((44, 36), (56, 36))
+        for x in (38, 50, 62):
+            L((x, 26), (x + 4, 20), (x, 14))
+    elif k == 'expand':
+        L((14, 34), (14, 14), (34, 14)); L((66, 14), (86, 14), (86, 34)); L((86, 66), (86, 86), (66, 86))
+        L((34, 86), (14, 86), (14, 66)); L((14, 14), (36, 36)); L((86, 14), (64, 36)); L((86, 86), (64, 64))
+        L((14, 86), (36, 64))
+    else:
+        raise ValueError('unknown line icon "%s" (have: %s)' % (key, ', '.join(LINE_ICONS)))
+    m = m.resize((px, px), Image.LANCZOS)
+    out = Image.new('RGBA', (px, px), tuple(rgb) + (255,))
+    out.putalpha(m)
+    return out
+
+
+def spaced_sprite(text, key, em, rgb, track=0.0, shadow=(0, 3, 6, 0.55, BLACK)):
+    """one line of letter-spaced text -> (pm sprite, info) like text_sprite (cap top at info['cap_y0'])."""
+    f = font(key, em)
+    ch = cap_h(key, em)
+    adv = [f.getlength(c) for c in text]
+    tr = track * em
+    width = sum(adv) + tr * max(0, len(text) - 1)
+    pad = int(em * 0.4 + (shadow[2] * 2 if shadow else 0))
+    Wd, Hd = int(width + 2 * pad) + 2, int(ch + 0.3 * em + 2 * pad) + 2
+    txt = Image.new('L', (Wd, Hd), 0)
+    d = ImageDraw.Draw(txt)
+    x = pad
+    for c, a in zip(text, adv):
+        d.text((x, pad + ch), c, font=f, fill=255, anchor='ls')
+        x += a + tr
+    img = Image.new('RGBA', (Wd, Hd), (0, 0, 0, 0))
+    if shadow:
+        dx, dy, blur, op, scol = shadow
+        sh = txt.filter(ImageFilter.GaussianBlur(blur)).point(lambda v: int(v * op))
+        s2 = Image.new('L', (Wd, Hd), 0)
+        s2.paste(sh, (dx, dy))
+        tmp = Image.new('RGBA', (Wd, Hd), tuple(scol) + (255,))
+        tmp.putalpha(s2)
+        img = Image.alpha_composite(img, tmp)
+    col = Image.new('RGBA', (Wd, Hd), tuple(rgb) + (255,))
+    col.putalpha(txt)
+    img = Image.alpha_composite(img, col)
+    return pil_to_pm(img), dict(w=Wd, h=Hd, cap_x0=pad, cap_y0=pad, text_w=width, cap_h=ch)
+
+
+def _soft_shadow(alpha_img, blur, op, dy=0):
+    """PIL L mask -> RGBA black shadow."""
+    sh = alpha_img.filter(ImageFilter.GaussianBlur(blur)).point(lambda v: int(v * op))
+    s2 = Image.new('L', alpha_img.size, 0)
+    s2.paste(sh, (0, dy))
+    out = Image.new('RGBA', alpha_img.size, BLACK + (255,))
+    out.putalpha(s2)
+    return out
+
+
+# ---- v8g: which take / sentences to use, and the work cache
+def _find_src(words, v, start=0, end=False):
+    """phrase he says ("this one is#2" = 2nd time) or seconds of the input clip -> index of its first word
+    (or of its last word with end=True) in the source transcript, searching from word index 'start'."""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        if end:
+            c = [i for i, w in enumerate(words) if w['s'] < float(v) and i >= start]
+            return c[-1] if c else None
+        c = [i for i, w in enumerate(words) if w['e'] > float(v) and i >= start]
+        return c[0] if c else None
+    ph, occ = str(v).strip(), 1
+    m = re.match(r'^(.*)#(\d+)$', ph)
+    if m:
+        ph, occ = m.group(1), int(m.group(2))
+    target = _wcore(ph)
+    if not target:
+        return None
+    starts, s_ = [], ''
+    for w in words:
+        starts.append(len(s_))
+        s_ += _wcore(w['w'])
+    pos = starts[start] if start < len(starts) else len(s_)
+    found = 0
+    while True:
+        k = s_.find(target, pos)
+        if k < 0:
+            return None
+        if k in starts:
+            found += 1
+            if found == occ:
+                i = starts.index(k)
+                j = max(q for q in range(len(starts)) if starts[q] < k + len(target))
+                return j if end else i
+        pos = k + 1
+
+
+def plan_select(words, G):
+    """v8g plan keys: "use": {"from": .., "to": ..} keeps only that take (he often says the speech more than once);
+    "drop": [{"from": .., "to": ..}] leaves out sentences (an address, an unclear line). from / to = a phrase he says
+    (as printed in the transcript, "#2" = 2nd time) or seconds of the input clip. Returns {word index: reason}."""
+    out, log_ = {}, []
+    lo, hi = 0, len(words) - 1
+    u = G.get('use')
+    if u:
+        a = _find_src(words, u.get('from')) if u.get('from') is not None else 0
+        b = _find_src(words, u.get('to'), start=a or 0, end=True) if u.get('to') is not None else len(words) - 1
+        if a is None or b is None or b < a:
+            raise SystemExit('plan "use": "%s" .. "%s" not found in the transcript - copy the words from the printed '
+                             'transcript (or give seconds)' % (u.get('from'), u.get('to')))
+        lo, hi = a, b
+        for i in range(len(words)):
+            if i < a or i > b:
+                out[i] = 'other take (plan "use")'
+        log_.append('use %.2f-%.2fs: "%s ... %s" (%d words)' % (words[a]['s'], words[b]['e'], words[a]['w'],
+                                                                words[b]['w'], b - a + 1))
+    for d in G.get('drop', []) or []:
+        a = _find_src(words, d.get('from'), start=lo)
+        b = _find_src(words, d.get('to', d.get('from')), start=a if a is not None else lo, end=True)
+        if a is None or b is None or b < a or a > hi:
+            log_.append('drop "%s" .. "%s": not found - nothing dropped' % (d.get('from'), d.get('to')))
+            continue
+        b = min(b, hi)
+        for i in range(a, b + 1):
+            out[i] = 'left out (plan "drop")'
+        log_.append('drop %.2f-%.2fs: "%s"' % (words[a]['s'], words[b]['e'], ' '.join(w['w'] for w in words[a:b + 1])))
+    return out, log_
+
+
+def _stamp(*parts):
+    return '|'.join(str(p) for p in parts)
+
+
+def src_stamp(src):
+    st = os.stat(src)
+    return _stamp(os.path.abspath(src), st.st_size, int(st.st_mtime))
+
+
+def cache_ok(work, name, stamp, files):
+    p = os.path.join(work, name + '.stamp')
+    return os.path.exists(p) and open(p).read() == stamp and all(os.path.exists(f) for f in files)
+
+
+def cache_put(work, name, stamp):
+    open(os.path.join(work, name + '.stamp'), 'w').write(stamp)
+
+
+# ---- the plan file
+def load_graphics(path):
+    """plan.json: a list of items, or {"items": [...], "hook": ..., "fixes": [...], "facts": [...]}.
+    item = {start, end, type: header|tip|photo|plan, kicker, headline, icon, image, highlight, focus, hide}
+    start / end: seconds in the INPUT clip, or a phrase he says ("three bedroom", "front area#2")."""
+    data = json.load(open(path))
+    if isinstance(data, list):
+        data = dict(items=data)
+    base = os.path.dirname(os.path.abspath(path))
+    items = []
+    for i, it in enumerate(data.get('items', [])):
+        it = dict(it)
+        it['type'] = it.get('type', 'header').lower()
+        if it['type'] not in GFX_TYPES:
+            raise SystemExit('graphics item %d: unknown type "%s"' % (i + 1, it['type']))
+        if it.get('icon') and it['icon'] not in LINE_ICONS:
+            raise SystemExit('graphics item %d: unknown icon "%s" (have: %s)' % (i + 1, it['icon'], ', '.join(LINE_ICONS)))
+        if it['type'] in ('photo', 'plan'):
+            f = it.get('image')
+            if not f:
+                raise SystemExit('graphics item %d (%s) needs "image"' % (i + 1, it['type']))
+            it['image'] = f if os.path.isabs(f) else os.path.join(base, f)
+            if not os.path.exists(it['image']):
+                raise SystemExit('graphics item %d: image not found: %s' % (i + 1, it['image']))
+        if 'start' not in it:
+            raise SystemExit('graphics item %d needs "start"' % (i + 1))
+        it['idx'] = i
+        items.append(it)
+    data['items'] = items
+    data['path'] = os.path.abspath(path)
+    return data
+
+
+def apply_word_fixes(words, fixes):
+    """plan "fixes": [{"from": "shade", "to": "shed"}, ...] - whole words, only what the audio supports."""
+    done = []
+    for fx in fixes or []:
+        a, b = fx['from'].lower(), fx['to']
+        n = 0
+        if len(a.split()) > 1:                       # v8h: phrase fix ("this decision" -> "this dry season")
+            fa, tb = [core(x) for x in a.split()], b.split()
+            L = len(fa)
+            for k in range(len(words) - L + 1):
+                if [core(words[k + j]['w']) for j in range(L)] == fa:
+                    for j in range(L):
+                        new = tb[j] if j < L - 1 else ' '.join(tb[L - 1:])
+                        words[k + j]['w'] = _repl(words[k + j]['w'], new)
+                    n += 1
+            done.append('%s -> %s (%dx)' % (fx['from'], b, n))
+            continue
+        for w in words:
+            if core(w['w']) == core(a):
+                w['w'] = _repl(w['w'], b)
+                n += 1
+        done.append('%s -> %s (%dx)' % (fx['from'], b, n))
+    return done
+
+
+def _wcore(t):
+    return re.sub(r'[^a-z0-9²]', '', t.lower())
+
+
+def gfx_find(P, phrase, end=False):
+    """phrase he says -> output time of its first word (or end of its last word). "phrase#2" = 2nd time."""
+    occ = 1
+    m = re.match(r'^(.*)#(\d+)$', phrase.strip())
+    if m:
+        phrase, occ = m.group(1), int(m.group(2))
+    target = _wcore(phrase)
+    if not target:
+        return None
+    cores = [_wcore(w['w']) for w in P.words]
+    starts, s = [], ''
+    for c in cores:
+        starts.append(len(s))
+        s += c
+    found, pos = 0, 0
+    while True:
+        k = s.find(target, pos)
+        if k < 0:
+            return None
+        if k in starts:
+            found += 1
+            if found == occ:
+                i = starts.index(k)
+                j = max(q for q in range(len(starts)) if starts[q] < k + len(target))
+                return P.words[j]['eo'] if end else P.words[i]['so']
+        pos = k + 1
+
+
+def gfx_find_idx(P, phrase):
+    """phrase -> (first word index, last word index) in P.words, or None."""
+    target = _wcore(phrase)
+    cores = [_wcore(w['w']) for w in P.words]
+    starts, s_ = [], ''
+    for c_ in cores:
+        starts.append(len(s_))
+        s_ += c_
+    k = s_.find(target)
+    while k >= 0 and k not in starts:
+        k = s_.find(target, k + 1)
+    if k < 0:
+        return None
+    i = starts.index(k)
+    j = max(q for q in range(len(starts)) if starts[q] < k + len(target))
+    return i, j
+
+
+def gfx_time(P, v, end=False):
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return P.tl.s2o(float(v))
+    return gfx_find(P, str(v), end)
+
+
+def schedule_graphics(P, G):
+    """resolve the plan into output times: headers (with tips), cards (photo) and the plan reveal."""
+    fpsf = float(P.fps)
+    log_ = []
+    heads, cards = [], []
+    tips = [it for it in G['items'] if it['type'] == 'tip']
+    for it in G['items']:
+        t0 = gfx_time(P, it['start'])
+        t1 = gfx_time(P, it.get('end'), end=True)
+        if t0 is None:
+            log_.append('item %d "%s": start "%s" not found in the transcript - skipped'
+                        % (it['idx'] + 1, it.get('headline', it['type']), it['start']))
+            continue
+        if it.get('end') is not None and t1 is None:
+            log_.append('item %d: end "%s" not found - using the next item' % (it['idx'] + 1, it['end']))
+        it['t_word'] = t0
+        if it['type'] in ('header', 'tip') or (it['type'] in ('photo', 'plan') and it.get('headline')
+                                                 and not any(h.get('start') is not None for h in G['items']
+                                                             if h['type'] in ('header', 'tip'))):
+            h = dict(item=it, kicker=it.get('kicker', ''), headline=it.get('headline', ''), icon=it.get('icon'),
+                     short=it.get('short'),
+                     t0=max(0.0, t0 - 0.10), t_end=t1, tip=None)
+            if it['type'] == 'tip':
+                n = it.get('n') or (tips.index(it) + 1)
+                N = it.get('of') or len(tips)
+                h['tip'], h['kicker'] = (n, N), 'TIP %d OF %d' % (n, N)
+            heads.append(h)
+        if it['type'] in ('photo', 'plan'):
+            cards.append(dict(item=it, kind=it['type'], t0=max(0.0, t0 - 0.05), t_end=t1, image=it['image']))
+    heads.sort(key=lambda h: h['t0'])
+    end_max = P.speech_end                                # v8e: the last header stays until the end card
+    for k, h in enumerate(heads):
+        nxt = heads[k + 1]['t0'] if k + 1 < len(heads) else end_max
+        h['t1'] = min(nxt, h['t_end'] + 0.4) if h['t_end'] is not None else nxt
+        h['t1'] = min(h['t1'], end_max)
+        h['instant'] = False
+    if getattr(P, 'hook_on', False):                     # v8g: a text hook (behind his head) owns the top first
+        for h in heads:
+            h['t0'] = max(h['t0'], P.hook_t1 + HOOK_EASE / fpsf)
+    elif heads and heads[0]['t0'] <= 0.35:
+        heads[0]['t0'], heads[0]['instant'] = 0.0, True
+    heads = [h for h in heads if h['t1'] - h['t0'] > 0.3]
+    cards.sort(key=lambda c: c['t0'])
+    if getattr(P, 'title_text', None):                  # v8i: the cover title owns the first ~2 s
+        for c in cards:
+            c['t0'] = max(c['t0'], TITLE_T1 + 0.05)
+        for h in heads:
+            h['t0'] = max(h['t0'], TITLE_T1 + 0.05)
+    for k, c in enumerate(cards):
+        nd = 2 * CARD_SLIDE_F / fpsf + (CARD_MIN if c['kind'] == 'photo' else 2.0)
+        t1 = (c['t_end'] + (0.25 if c['kind'] == 'photo' else 0.4)) if c['t_end'] is not None else \
+            c['t0'] + max(nd, CARD_HOLD if c['kind'] == 'photo' else 0)     # v8g: a card holds ~2.8 s by default
+        c['t1'] = max(t1, c['t0'] + nd)
+        if k + 1 < len(cards):
+            c['t1'] = min(c['t1'], cards[k + 1]['t0'] - 0.08)
+        nh = [h['t0'] for h in heads if h['t0'] > c['t0'] + 0.3]
+        if nh:                                                    # a card never runs into the next topic
+            c['t1'] = min(c['t1'], nh[0] + (0.10 if c['kind'] == 'photo' else 0.0))
+        if c['kind'] == 'photo':                                  # v8h: a photo card is up >= 2.0 s, even if
+            lim = cards[k + 1]['t0'] + CARD_OUT_F / fpsf if k + 1 < len(cards) else 1e9   # the next topic starts
+            c['t1'] = max(c['t1'], min(c['t0'] + CARD_MIN_ON + 0.15, lim))
+        c['t1'] = min(c['t1'], P.speech_end - 0.05)
+    cards = [c for c in cards if c['t1'] - c['t0'] >= 2 * CARD_SLIDE_F / fpsf + 0.4]
+    for k in range(len(cards) - 1):                            # v8e carousel: two things in one topic
+        a_, b_ = cards[k], cards[k + 1]
+        if a_['kind'] == b_['kind'] == 'photo' and b_['t0'] - a_['t1'] < 2.5 and \
+                not any(a_['t1'] - 0.05 < h['t0'] <= b_['t0'] + 0.05 for h in heads):
+            a_['t1'] = b_['t0'] + CARD_OUT_F / fpsf
+            a_['carousel'] = True
+    P.gfx_heads, P.gfx_cards = heads, cards
+    P.gfx_log = log_
+    return heads, cards
+
+
+# ---- header sprites (scale k < 1 = smaller header when his face sits high)
+def _stack_lines(sprs, align, gap):
+    """stack text sprites (pm, info) into one sprite; info like text_sprite (cap top of the first line)."""
+    if len(sprs) == 1:
+        return sprs[0]
+    tws = [inf['text_w'] for _, inf in sprs]
+    tw_ = max(tws)
+    pad = max(inf['cap_x0'] for _, inf in sprs)
+    pady = sprs[0][1]['cap_y0']
+    lh = sprs[0][1]['cap_h'] + gap
+    Wc = int(tw_ + 2 * pad) + 4
+    Hc = int(pady * 2 + lh * (len(sprs) - 1) + sprs[0][1]['cap_h']) + 8
+    can = np.zeros((Hc, Wc, 4), np.float32)
+    for i, (spr, inf) in enumerate(sprs):
+        if align == 'left':
+            tx = pad
+        elif align == 'right':
+            tx = pad + tw_ - inf['text_w']
+        else:
+            tx = pad + (tw_ - inf['text_w']) / 2.0
+        x = int(round(tx - inf['cap_x0']))
+        y = int(round(pady + i * lh - inf['cap_y0']))
+        h_, w_ = spr.shape[:2]
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(Wc, x + w_), min(Hc, y + h_)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        s = spr[y0 - y:y1 - y, x0 - x:x1 - x]
+        reg = can[y0:y1, x0:x1]
+        reg[:] = s + reg * (1 - s[..., 3:4])
+    return can, dict(w=Wc, h=Hc, cap_x0=pad, cap_y0=pady, text_w=tw_, cap_h=lh * (len(sprs) - 1) + sprs[0][1]['cap_h'])
+
+
+def _wrap(text, key, em, maxw):
+    if ' · ' in text:                                # keep "3 BED" / "2 BATH" together: break after a dot
+        units = text.split(' · ')
+        lines, cur = [], ''
+        for u_ in units:
+            t_ = (cur + ' · ' + u_) if cur else u_
+            if cur and tw(key, t_, em) > maxw:
+                lines.append(cur + ' ·')
+                cur = u_
+            else:
+                cur = t_
+        if cur:
+            lines.append(cur)
+        return lines
+    words, lines, cur = text.split(), [], ''
+    for w_ in words:
+        t_ = (cur + ' ' + w_).strip()
+        if cur and tw(key, t_, em) > maxw:
+            lines.append(cur)
+            cur = w_
+        else:
+            cur = t_
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+HDR_EM_MAX, HDR_EM_MIN = 110, 52          # v8h: one-line header size range (px em) - shrink, never shorten
+HDR_MAXW = 0.92 * W                        # widest header line (icon / tip badge included)
+HDR_Y0 = IG_TOP * H + 14                   # top of the letters' white outline: below Instagram's top 8 % (pop incl.)
+HDR_HIDE_MAX, HDR_LETTER_VIS = 0.10, 0.60  # behind his head: <= 10 % of the letters hidden; a letter is readable
+                                           # when >= 60 % of it is visible; every word must stay readable
+HDR_ABOVE_GAP = 10                         # px between the header and his hair when it sits above his head
+HDR_SIDE_X = 0.05 * W                      # corner placement: the line starts / ends 5 % in from the edge
+HDR_MODE_COST = {'above': 0, 'behind': 6, 'corner': 14, 'chest': 24}   # px of size a placement is "worth"
+HDR_PAD = 20
+
+
+def hdr_geom(h, em, icon=True, align='center', y0=HDR_Y0):
+    """geometry of a ONE-line header at size em: sprite size, its top-left on screen and every letter's box."""
+    head = (h['headline'] or '').upper()
+    f = font('blk', em)
+    ch = cap_h('blk', em)
+    sw = max(6, int(round(0.10 * em)))
+    has_ic = bool(icon and (h.get('icon') or h.get('tip')))
+    icon_px = int(round(em * 0.95)) if has_ic else 0
+    gap = int(0.22 * em) if has_ic else 0
+    adv, x = [], 0.0
+    for c_ in head:
+        adv.append(x)
+        x += f.getlength(c_)
+    tw_ = x
+    content_w = icon_px + gap + tw_ + 2 * sw
+    bw = int(content_w + 2 * HDR_PAD) + 2
+    bh = int(ch + 2 * sw + 2 * HDR_PAD + 0.2 * em)
+    if align == 'left':
+        cx0 = HDR_SIDE_X
+    elif align == 'right':
+        cx0 = W - HDR_SIDE_X - content_w
+    else:
+        cx0 = W / 2.0 - content_w / 2.0
+    sx, sy = cx0 - HDR_PAD, y0 - HDR_PAD
+    ox, oy = HDR_PAD + sw + icon_px + gap, HDR_PAD + sw
+    letters, wi = [], 0
+    for i, c_ in enumerate(head):
+        if c_ == ' ':
+            wi += 1
+            continue
+        letters.append((sx + ox + adv[i], sx + ox + adv[i] + f.getlength(c_), wi, c_))
+    return dict(em=em, ch=ch, sw=sw, icon_px=icon_px, gap=gap, tw=tw_, bw=bw, bh=bh, sx=sx, sy=sy, ox=ox, oy=oy,
+                adv=adv, head=head, letters=letters, cap_top=sy + oy, base=sy + oy + ch, x0=cx0,
+                x1=cx0 + content_w, y_top=y0, y_bot=sy + oy + ch + sw, has_ic=has_ic, align=align, icon=icon)
+
+
+def hdr_em_fit(h, icon=True, maxw=HDR_MAXW):
+    """biggest em (<= 110) whose one-line header fits maxw."""
+    g = hdr_geom(h, 100, icon)
+    em = int(min(HDR_EM_MAX, math.floor(100.0 * maxw / max(1.0, g['x1'] - g['x0']))))
+    while em > 20 and (lambda q: q['x1'] - q['x0'])(hdr_geom(h, em, icon)) > maxw:
+        em -= 1
+    return em
+
+
+def gfx_build_header(h, g=None, mode='above'):
+    """v8g Seller-Tips header on ONE line: Montserrat Black caps, navy + orange (numbers / last word) with a thick
+    white outline and a soft dark shadow, a line-icon (or the orange TIP number badge) in front. Builds the sprite at
+    the geometry g (hdr_geom), plus a letter-id map used to measure how much of each letter stays readable."""
+    if g is None:
+        em = hdr_em_fit(h, True)
+        g = hdr_geom(h, em, em >= HDR_EM_MIN)
+    em, f = g['em'], font('blk', g['em'])
+    head, sw = g['head'], g['sw']
+    txt = Image.new('RGBA', (g['bw'], g['bh']), (0, 0, 0, 0))
+    d = ImageDraw.Draw(txt)
+    toks = head.split(' ')
+    has_num = any(re.search(r'\d', t_) for t_ in toks)
+    colw = []
+    for j, t_ in enumerate(toks):
+        accent = bool(re.search(r'\d', t_)) if has_num else (j == len(toks) - 1)
+        colw.append(ORANGE if accent else NAVY)
+    base = g['oy'] + g['ch']
+    lid = np.zeros((g['bh'], g['bw']), np.int16)
+    wi, k = 0, 0
+    pos = []
+    for i, c_ in enumerate(head):
+        if c_ == ' ':
+            wi += 1
+            continue
+        pos.append((g['ox'] + g['adv'][i], c_, colw[wi]))
+    for x, c_, col in pos:                                   # white outline first, then the fills on top
+        d.text((x, base), c_, font=f, fill=WHITE + (255,), anchor='ls', stroke_width=sw, stroke_fill=WHITE + (255,))
+    for x, c_, col in pos:
+        d.text((x, base), c_, font=f, fill=col + (255,), anchor='ls')
+        gm = Image.new('L', (g['bw'], g['bh']), 0)
+        ImageDraw.Draw(gm).text((x, base), c_, font=f, fill=255, anchor='ls')
+        k += 1
+        lid[np.asarray(gm) > 128] = k
+    if g['icon_px']:
+        ip = g['icon_px']
+        ix, iy = int(HDR_PAD + sw), int(g['oy'] + g['ch'] / 2.0 - ip / 2.0)
+        if h.get('tip'):                                     # v8g tip badge: orange disc, white ring + number
+            dd = ImageDraw.Draw(txt)
+            r0 = ip / 2.0
+            cxx, cyy = ix + r0, iy + r0
+            dd.ellipse([cxx - r0 - sw * 0.7, cyy - r0 - sw * 0.7, cxx + r0 + sw * 0.7, cyy + r0 + sw * 0.7],
+                       fill=WHITE + (255,))
+            dd.ellipse([cxx - r0, cyy - r0, cxx + r0, cyy + r0], fill=ORANGE + (255,))
+            dd.text((cxx, cyy + 0.03 * ip), str(h['tip'][0]), font=font('blk', ip * 0.66), fill=WHITE + (255,),
+                    anchor='mm')
+        else:
+            wht = line_icon(h['icon'], ip, WHITE, sw=16)
+            org = line_icon(h['icon'], ip, ORANGE, sw=8)
+            txt.alpha_composite(wht, (ix, iy))
+            txt.alpha_composite(org, (ix, iy))
+    sh = _soft_shadow(txt.getchannel('A'), 10, 0.55, 6)
+    full = Image.alpha_composite(sh, txt)
+    h['seller'] = pil_to_pm(full)
+    h['seller_xy'] = (g['sx'], g['sy'])
+    bb = txt.getchannel('A').getbbox() or (0, 0, g['bw'], g['bh'])
+    h['rect'] = (g['sx'] + bb[0], g['sy'] + bb[1], g['sx'] + bb[2], g['sy'] + bb[3])
+    h['lid'] = lid
+    h['letter_words'] = [l_[2] for l_ in g['letters']]
+    h['letter_alnum'] = [l_[3].isalnum() for l_ in g['letters']]
+    h['geom'] = g
+    h['k'], h['hem'], h['kem'], h['mode'] = 1.0, em, 0, mode
+    h['kspr'] = h['hspr'] = None
+    return h
+
+
+def hdr_letters_ok(hidden, words, alnum):
+    """hidden: (frames, letters) share of each letter hidden behind him. A letter is hidden when < 60 % of it is
+    visible. OK per frame when <= 10 % of the letters are hidden and every word stays readable (a word of 1-2
+    letters may lose none, a longer word at most one)."""
+    hid = hidden > (1 - HDR_LETTER_VIS) + 1e-9
+    js = [j for j, a in enumerate(alnum) if a]
+    if not js:
+        return np.ones(hidden.shape[0], bool), np.zeros(hidden.shape[0])
+    frac = hid[:, js].sum(1) / float(len(js))
+    ok = frac <= HDR_HIDE_MAX + 1e-9
+    byw = {}
+    for j in js:
+        byw.setdefault(words[j], []).append(j)
+    for wi, jj in byw.items():
+        ok &= hid[:, jj].sum(1) <= (1 if len(jj) >= 3 else 0)        # v8h: a 3+ letter word may lose one letter
+    return ok, frac
+
+
+def hdr_hidden_prof(g, profs):
+    """planning estimate from the head-top profiles (first person row per column, per frame): share of each
+    letter's cap box that lies behind him -> (frames, letters)."""
+    ct, base = g['cap_top'], g['base']
+    out = np.zeros((len(profs), len(g['letters'])), np.float32)
+    for j, (x0, x1, wi, c_) in enumerate(g['letters']):
+        a, b = int(max(0, x0)), int(min(W, math.ceil(x1)))
+        if b <= a:
+            continue
+        p = profs[:, a:b].astype(np.float32)
+        out[:, j] = (np.clip(base - np.maximum(ct, p), 0, None) / max(1.0, base - ct)).mean(1)
+    return out
+
+
+def hdr_profiles(P, upright):
+    """v8g pre-pass: segment every output frame at 360x640 (same framing as the render) and keep, per column, the
+    first row of his person mask = the top of his head / hair (full-res px; H = nobody there)."""
+    key = tuple((round(z['t0'], 3), round(z['z'], 4), round(z.get('shift', 0), 1)) for z in P.zones)
+    if getattr(P, 'hdr_prof_key', None) == key:
+        return P.hdr_prof
+    seg = Segmenter()
+    nout = int(math.ceil(P.tl.dur * float(P.fps))) + 2
+    prof = np.full((nout, 360), H, np.int16)
+    if not seg.ok:
+        log('    (header pre-pass: no segmenter (%s) - head top estimated from the face box)' % seg.err)
+        for i in range(nout):
+            f = face_out(P, i / float(P.fps), raw=True)
+            if f is not None:
+                ht = int(max(0, head_top(f) - 0.04 * (f[3] - f[1])))
+                a_, b_ = int(max(0, (f[0] - 0.25 * (f[2] - f[0])) / 3)), int(min(360, (f[2] + 0.25 * (f[2] - f[0])) / 3))
+                prof[i, a_:b_] = ht
+        P.hdr_prof, P.hdr_prof_key = prof, key
+        return prof
+    lut, _ = P.grade
+    rd = FrameReader(upright, (360, 640))
+    seg_i, src_i, out_i = 0, 0, 0
+    segs = P.tl.segs
+    prev_src, prev_z = None, None
+    rows = np.arange(640)[:, None]
+    try:
+        while seg_i < len(segs):
+            fr = rd.read()
+            if fr is None:
+                break
+            fa, fb = segs[seg_i]
+            if src_i >= fa:
+                t = out_i / float(P.fps)
+                z = zone_at(P, t)
+                if prev_src is not None and (src_i != prev_src + 1 or z is not prev_z):
+                    seg.reset()
+                prev_src, prev_z = src_i, z
+                Mb, _ = xforms(P, t)
+                Ms = Mb.copy()
+                Ms[:, 2] /= 3.0
+                img = cv2.LUT(cv2.warpAffine(fr, Ms, (360, 640), flags=cv2.INTER_LINEAR,
+                                             borderMode=cv2.BORDER_REFLECT_101), lut)
+                m = seg(img) > 0.5
+                m[int(0.6 * 640):] = False
+                has = m.any(0)
+                first = np.where(has, m.argmax(0), 640)
+                if out_i < nout:
+                    prof[out_i] = np.minimum(first * 3, H).astype(np.int16)
+                out_i += 1
+                if src_i + 1 >= fb:
+                    seg_i += 1
+            src_i += 1
+    finally:
+        rd.close()
+        seg.close()
+    P.hdr_prof, P.hdr_prof_key = prof, key
+    return prof
+
+
+def _hdr_frames(P, t0, t1):
+    fpsf = float(P.fps)
+    fr = [i for i in range(int(math.floor(t0 * fpsf)), int(math.ceil(min(t1, P.speech_end) * fpsf)))
+          if plan_at(P, i / fpsf) is None and 0 <= i < len(P.hdr_prof)]
+    return fr
+
+
+def hdr_try(P, h, t0, t1, cards_busy):
+    """best one-line placement for frames t0..t1 -> (score, mode, geometry) or None."""
+    frames = _hdr_frames(P, t0, t1)
+    if not frames:
+        g = hdr_geom(h, hdr_em_fit(h, True), True)
+        return (g['em'], 'above', g)
+    profs = np.repeat(P.hdr_prof[frames], 3, axis=1)[:, :W]
+    best = None
+    has_ic = bool(h.get('icon') or h.get('tip'))
+    for icon in (((True,) if h.get('tip') else (True, False)) if has_ic else (False,)):   # a tip keeps its badge
+        emw = hdr_em_fit(h, icon)
+        if emw < HDR_EM_MIN:
+            continue
+        bonus = 10 if icon else 0
+        for em in range(emw, HDR_EM_MIN - 1, -2):               # (a) fully above his head
+            g = hdr_geom(h, em, icon, 'center')
+            need = g['y_bot'] + HDR_ABOVE_GAP + 0.03 * g['bh']
+            span = profs[:, int(max(0, g['x0'] - 6)):int(min(W, g['x1'] + 6))]
+            if span.size and span.min() >= need:
+                sc = em + bonus - HDR_MODE_COST['above']
+                if best is None or sc > best[0]:
+                    best = (sc, 'above', g)
+                break
+        for align in ('center', 'left', 'right'):              # (b) behind his head, (c) moved to a corner
+            mode = 'behind' if align == 'center' else 'corner'
+            for em in range(emw, HDR_EM_MIN - 1, -2):
+                if best is not None and em + bonus - HDR_MODE_COST[mode] <= best[0]:
+                    break
+                g = hdr_geom(h, em, icon, align)
+                if align != 'center' and g['x1'] - g['x0'] > HDR_MAXW - 40:
+                    continue
+                ok, _ = hdr_letters_ok(hdr_hidden_prof(g, profs), [l_[2] for l_ in g['letters']],
+                                       [l_[3].isalnum() for l_ in g['letters']])
+                if ok.all():
+                    best = (em + bonus - HDR_MODE_COST[mode], mode, g)
+                    break
+    if os.environ.get('NR_HDR_DEBUG'):
+        log('      hdr_try "%s" %.2f-%.2fs (%d frames, busy=%s): %s; head top min %d px, median %d px' % (
+            h['headline'], t0, t1, len(frames), cards_busy, ('%s %dpx' % (best[1], best[2]['em'])) if best else 'NONE',
+            int(profs.min()), int(np.median(profs.min(1)))))
+    return best
+
+
+def hdr_least_hidden(P, h, t0, t1):
+    frames = _hdr_frames(P, t0, t1)
+    profs = np.repeat(P.hdr_prof[frames], 3, axis=1)[:, :W] if frames else np.full((1, W), H)
+    best = None
+    for icon in ((True, False) if (h.get('icon') or h.get('tip')) else (False,)):
+        for align in ('center', 'left', 'right'):
+            g = hdr_geom(h, min(HDR_EM_MIN, hdr_em_fit(h, icon)), icon, align)
+            hid = hdr_hidden_prof(g, profs)
+            _, frac = hdr_letters_ok(hid, [l_[2] for l_ in g['letters']], [l_[3].isalnum() for l_ in g['letters']])
+            sc = float(frac.max()) if len(frac) else 0.0
+            if best is None or sc < best[0]:
+                best = (sc, g, 'behind' if align == 'center' else 'corner')
+    return best[1], best[2], best[0]
+
+
+TITLE_T1 = 2.2                # v8i selfie cover title: on screen from frame 0 to 2.2 s (then a 4-frame fade)
+TITLE_EM_MIN, TITLE_EM_MAX = 90, 130
+
+
+def build_title(P):
+    """v8i: the selfie hook - a big bold title (>= 90 px, 1-2 lines, his words) in the clearest area of the first
+    2.2 s: above his head if it fits there, else in the band under his chin (4 % clear of his jaw) and above the
+    captions; never in Instagram's zones. Shown from frame 0, so frame 0 is a cover."""
+    P.title = None
+    text = (P.title_text or '').upper().strip()
+    if not text:
+        return
+    fpsf = float(P.fps)
+    frames = list(range(0, int(TITLE_T1 * fpsf) + 1))
+    fs = [face_out(P, i / fpsf, raw=True) for i in frames]
+    fs = [f for f in fs if f]
+    hdr_profiles(P, P.gfx_upright)
+    prof = np.repeat(P.hdr_prof[[i for i in frames if i < len(P.hdr_prof)]], 3, axis=1)[:, :W]
+    words = text.split()
+    opts = [[text]]
+    for k in range(1, len(words)):
+        a_, b_ = words[:k], words[k:]
+        if '·' in words and a_[-1] != '·' and b_[0] != '·':
+            continue                                  # v8i: break only between facts ("3 BED · 2 BATH / 2 CAR")
+        if re.search(r'\d', a_[-1]) and not re.search(r'\d', b_[0]):
+            continue                                  # never split a number from its word
+        if a_[-1] == '·':
+            a_ = a_[:-1]
+        if b_ and b_[0] == '·':
+            b_ = b_[1:]
+        if a_ and b_:
+            opts.append([' '.join(a_), ' '.join(b_)])
+    fb = max(f[3] + 0.08 * (f[3] - f[1]) for f in fs) if fs else 0.45 * H
+    regions = []
+    head_top = int(prof.min()) if prof.size else H
+    regions.append(('top', IG_TOP * H + 14, head_top - 14, 0.05 * W, 0.95 * W))
+    regions.append(('chest', fb + 0.04 * H, IG_BOTTOM * H - 10, 0.05 * W, IG_RIGHT * W - 16))   # captions wait
+    best = None
+    for lines in opts:
+        for em in range(TITLE_EM_MAX, TITLE_EM_MIN - 1, -2):
+            sw = max(7, int(round(0.10 * em)))
+            ch = cap_h('blk', em)
+            gap = 0.28 * em
+            bw = max(tw('blk', l, em) for l in lines) + 2 * sw
+            bh = len(lines) * ch + (len(lines) - 1) * gap + 2 * sw
+            for name, y0, y1, xa, xb in regions:
+                if bw <= xb - xa and bh <= y1 - y0:
+                    sc = em + (6 if name == 'top' else 0) - (4 if len(lines) > 1 else 0)
+                    if best is None or sc > best[0]:
+                        best = (sc, lines, em, name, y0, y1, xa, xb, bw, bh, sw, ch, gap)
+                    break
+    if best is None:
+        P.gfx_log.append('cover title "%s": no clear area for >= 90 px - hook box used (regions %s)' % (
+            text, [(r[0], round(r[1]), round(r[2])) for r in regions]))
+        return
+    _, lines, em, name, y0, y1, xa, xb, bw, bh, sw, ch, gap = best
+    PAD = 24
+    img = Image.new('RGBA', (int(bw + 2 * PAD), int(bh + 2 * PAD + 0.2 * em)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    f = font('blk', em)
+    y = PAD + sw
+    for ln in lines:
+        lw = tw('blk', ln, em)
+        x = PAD + (bw - lw) / 2.0
+        toks = ln.split(' ')
+        has_num = any(re.search(r'\d', t_) for t_ in toks)
+        for j, t_ in enumerate(toks):
+            col = ORANGE if (re.search(r'\d', t_) if has_num else j == len(toks) - 1) else NAVY
+            d.text((x, y + ch), t_, font=f, fill=col + (255,), anchor='ls', stroke_width=sw,
+                   stroke_fill=WHITE + (255,))
+            x += f.getlength(t_ + ' ')
+        y += ch + gap
+    full = Image.alpha_composite(_soft_shadow(img.getchannel('A'), 12, 0.55, 7), img)
+    cx = (xa + xb) / 2.0
+    ty = y0 if name == 'top' else (y0 + y1 - bh) / 2.0
+    sx, sy = cx - img.width / 2.0, ty - PAD
+    bb = img.getchannel('A').getbbox()
+    P.title = dict(spr=pil_to_pm(full), xy=(sx, sy), rect=(sx + bb[0], sy + bb[1], sx + bb[2], sy + bb[3]),
+                   text=' / '.join(lines), em=em, where=name)
+    P.gfx_log.append('cover title "%s": %d px, %s, %.0f-%.0f px high' % (' / '.join(lines), em,
+                                                                        'above his head' if name == 'top'
+                                                                        else 'under his chin', ty, ty + bh))
+
+
+HDR_AUTO_MIN = 80            # v8i --headers auto: a header only when it fits big (>= 80 px) and fully above his head
+SELFIE_FACE_H = 0.28         # face >= 28 % of the height = selfie framing
+
+
+def hdr_try_big(P, h, t0, t1):
+    """v8i: the biggest one-line header (>= 80 px) that sits fully ABOVE his head (never behind his hair) in every
+    frame of the topic; None if there is no such place."""
+    frames = _hdr_frames(P, t0, t1)
+    if not frames:
+        return None
+    profs = np.repeat(P.hdr_prof[frames], 3, axis=1)[:, :W]
+    has_ic = bool(h.get('icon') or h.get('tip'))
+    for icon in (((True,) if h.get('tip') else (True, False)) if has_ic else (False,)):
+        emw = hdr_em_fit(h, icon)
+        for em in range(emw, HDR_AUTO_MIN - 1, -2):
+            g = hdr_geom(h, em, icon, 'center')
+            need = g['y_bot'] + HDR_ABOVE_GAP + 0.03 * g['bh']
+            span = profs[:, int(max(0, g['x0'] - 6)):int(min(W, g['x1'] + 6))]
+            if span.size and span.min() >= need:
+                return g
+    return None
+
+
+def gfx_layout_headers(P, upright):
+    """v8i: --headers on = v8h placement (every topic, 52-110 px); off = none; auto (default) = per topic, judged
+    from this clip: a header only where a big (>= 80 px) one fits fully above his head; none in selfie framing (his
+    face fills the top), none where photo cards / the floor plan carry the topic."""
+    hm = getattr(P, 'headers_mode', 'auto')
+    if hm == 'on':
+        P.hdr_decisions = [(h.get('topic', h['headline']), 'ON', '--headers on') for h in P.gfx_heads]
+        return gfx_layout_headers_v8h(P, upright)
+    hdr_profiles(P, upright)
+    if hm == 'off':
+        P.hdr_decisions = [(h['headline'], 'OFF', '--headers off') for h in P.gfx_heads]
+        P.gfx_heads = []
+        return
+    if not P.gfx_heads and getattr(P, 'hdr_decisions', None):
+        return                                     # re-layout after all topics went OFF: keep the decisions
+    out, dec = [], []
+    seen = set()
+    for h in P.gfx_heads:
+        tp = h.get('topic', h['headline'])
+        if tp in seen:
+            continue
+        seen.add(tp)
+        h = dict(h, headline=tp, topic=tp, hidden=False, part=1)
+        h['t0'] = h.get('orig_t0', h['t0'])
+        dur = max(1e-3, h['t1'] - h['t0'])
+        cov = sum(max(0.0, min(c['t1'], h['t1']) - max(c['t0'], h['t0'])) for c in P.gfx_cards) / dur
+        if getattr(P, 'face_h', 0) >= SELFIE_FACE_H:
+            dec.append((tp, 'OFF', 'selfie framing: his face fills the top of the frame (face %d %% of the height)'
+                        % round(100 * P.face_h)))
+            continue
+        if cov > 0.5:
+            dec.append((tp, 'OFF', 'photo cards / floor plan carry this topic (%d %% of it)' % round(100 * cov)))
+            continue
+        g = hdr_try_big(P, h, h['t0'], h['t1'])
+        if g is None:
+            dec.append((tp, 'OFF', 'no room for a >= %d px header fully above his head' % HDR_AUTO_MIN))
+            continue
+        gfx_build_header(h, g, 'above')
+        out.append(h)
+        dec.append((tp, 'ON', 'above his head, %d px' % g['em']))
+    P.gfx_heads = sorted(out, key=lambda x: x['t0'])
+    P.hdr_decisions = dec
+
+
+def gfx_layout_headers_v8h(P, upright):
+    """v8g: one-line headers placed from this clip's own head position. For each topic the longest stretch (from
+    its start, ending on a cut) that ONE placement fits is found, then the next stretch, and so on - so a header
+    only moves (on a cut) when his head really leaves it no room; pieces with the same placement are merged."""
+    hdr_profiles(P, upright)
+    out = []
+    base = {}
+    for h in P.gfx_heads:                                      # re-layout: put split parts back together
+        h.setdefault('topic', h['headline'])
+        k_ = (h['topic'], h.get('orig_t0', h['t0']))
+        if k_ in base:
+            base[k_]['t1'] = max(base[k_]['t1'], h['t1'])
+        else:
+            base[k_] = dict(h, t0=h.get('orig_t0', h['t0']), instant=h.get('orig_instant', h['instant']), part=1,
+                            headline=h['topic'], hidden=False)
+    for h in sorted(base.values(), key=lambda x: x['t0']):
+        h['orig_t0'], h['orig_instant'] = h['t0'], h['instant']
+        cuts = sorted(set([z['t0'] for z in P.zones] + list(P.tl.cut_points()) +
+                          [c['t0'] for c in P.gfx_cards] + [c['t1'] for c in P.gfx_cards]))
+        cut_b = [c for c in cuts if h['t0'] + 0.4 < c < h['t1'] - 0.4]
+        if hdr_try(P, h, h['t0'], h['t1'], False) is None:      # v8h: it must move - on cuts, or (crossfading,
+            grid = [h['t0'] + 0.5 * k for k in range(1, int((h['t1'] - h['t0']) / 0.5))]   # every 0.5 s) mid-shot
+            cut_b = sorted(set(cut_b + [g for g in grid if all(abs(g - c) > 0.3 for c in cut_b)
+                                        and h['t0'] + 0.4 < g < h['t1'] - 0.4]))
+        bounds = [h['t0']] + cut_b + [h['t1']]
+        pieces, i = [], 0
+        while i < len(bounds) - 1:
+            res, jj = None, None
+            for j in range(len(bounds) - 1, i, -1):            # longest stretch first
+                a, b = bounds[i], bounds[j]
+                busy = any(c['t0'] < b and c['t1'] > a for c in P.gfx_cards)
+                res = hdr_try(P, h, a, b, busy)
+                if res is not None:
+                    jj = j
+                    break
+            if res is None:
+                pieces.append((bounds[i], bounds[i + 1], None))
+                i += 1
+            else:
+                pieces.append((bounds[i], bounds[jj], res))
+                i = jj
+        merged = []
+        for a, b, res in pieces:
+            sig = None if res is None else (res[1], res[2]['em'], res[2]['align'], res[2]['icon'], round(res[2]['y_top']),
+                                            res[2]['head'])
+            if merged and sig is not None and merged[-1][3] == sig:
+                merged[-1][1] = b
+            else:
+                merged.append([a, b, res, sig])
+        for k, (a, b, res, sig) in enumerate(merged):
+            on_cut = any(abs(a - c) < 1.5 / float(P.fps) for c in cuts)
+            nxt_cut = k + 1 < len(merged) and any(abs(b - c) < 1.5 / float(P.fps) for c in cuts)
+            hh = dict(h, t0=a, t1=b, instant=(h['instant'] if k == 0 else on_cut), part=k + 1,
+                      fadein=(k > 0 and not on_cut), no_out=k + 1 < len(merged) and nxt_cut)
+            if res is None:                                     # v8h: complete, at the top, 52 px, fewest letters
+                g, mode, worst = hdr_least_hidden(P, hh, a, b)  # behind him; if even that hides > 10 % his head
+                gfx_build_header(hh, g, mode)                   # fills the top of the frame: the header steps out
+                if worst > HDR_HIDE_MAX:                        # for that moment (never shown unreadable)
+                    hh['hidden'] = True
+                    P.hdr_footage = getattr(P, 'hdr_footage', []) + [(h['headline'], round(a, 2), round(b, 2))]
+                    P.gfx_log.append('header "%s" %.2f-%.2fs: his head fills the top of the frame (filmed that close) - '
+                                     'header steps out for %.1f s' % (h['headline'], a, b, b - a))
+                else:
+                    hh['fail'] = True
+                    P.gfx_log.append('header "%s" %.2f-%.2fs: 52 px, %.0f %% of the letters behind his head at worst'
+                                     % (h['headline'], a, b, 100 * worst))
+            else:
+                gfx_build_header(hh, res[2], res[1])
+            out.append(hh)
+    P.gfx_heads = sorted(out, key=lambda x: x['t0'])
+
+
+def draw_header(P, img, h, kf, ou, vis, bl, t, stats):
+    """pop-in (85 % -> 106 % -> 100 %, 8 f); out fast (3 f); behind his head via the person mask (not in 'chest'
+    mode). v8g: every settled frame measures, on the real mask, how many letters stay readable."""
+    if h['instant']:
+        s, a = 1.0, 1.0
+    elif h.get('fadein'):                                        # v8h: the header moves mid-shot - 4-frame crossfade
+        s, a = 1.0, clamp((kf + 1) / 4.0, 0, 1)
+    else:
+        f = max(0.0, kf)
+        if f < 5:
+            s = 0.85 + 0.21 * ease_out(f / 5.0)
+        elif f < 8:
+            s = 1.06 - 0.06 * ease_io((f - 5) / 3.0)
+        else:
+            s = 1.0
+        a = clamp((kf + 1) / 3.0, 0, 1)
+    if ou > 0:
+        a *= 1 - ou
+        s *= 1 - 0.05 * ou
+    a *= vis
+    if a <= 0.01:
+        return
+    spr = h['seller']
+    x0, y0 = h['seller_xy']
+    cx, cy = x0 + spr.shape[1] / 2.0, y0 + spr.shape[0] / 2.0
+    m = getattr(P, 'cur_mask', None) if h.get('mode') != 'chest' else None
+    if m is not None:
+        y1 = int(min(H, y0 + spr.shape[0] * 1.1 + 20))
+        keep = img[:y1].copy()
+        bl.blit_scaled(img, spr, cx, cy, s, a, 'header')
+        mm = m[:y1]
+        img[:y1] = (keep.astype(np.float32) * mm + img[:y1].astype(np.float32) * (1 - mm)).astype(np.uint8)
+    else:
+        bl.blit_scaled(img, spr, cx, cy, s, a, 'header')
+    if a * (1 - ou) > 0.05:
+        stats['gfx'].append((t, 'header', h['rect'], h['headline']))
+    if a > 0.99 and abs(s - 1) < 1e-3 and ou <= 0:               # v8g: readability on the real mask
+        lid = h['lid']
+        n = int(lid.max())
+        hid = np.zeros(n, np.float32)
+        if m is not None and n:
+            X0, Y0 = int(round(x0)), int(round(y0))
+            hh_, ww_ = lid.shape
+            ya, yb, xa, xb = max(0, Y0), min(H, Y0 + hh_), max(0, X0), min(W, X0 + ww_)
+            if yb > ya and xb > xa:
+                sub = lid[ya - Y0:yb - Y0, xa - X0:xb - X0]
+                pm = m[ya:yb, xa:xb, 0] > 0.5
+                tot = np.bincount(lid.ravel(), minlength=n + 1)[1:].astype(np.float32)
+                hc = np.bincount(sub[pm].ravel(), minlength=n + 1)[1:].astype(np.float32)
+                hid = hc / np.maximum(tot, 1)
+        ok, frac = hdr_letters_ok(hid[None, :], h['letter_words'], h['letter_alnum'])
+        stats.setdefault('hdr_read', []).append((round(t, 3), h['headline'], h.get('mode'), int(h['hem']),
+                                                 float(frac[0]), bool(ok[0])))
+
+
+def gfx_header_bottom(P):
+    return max([h['rect'][3] for h in P.gfx_heads if h.get('mode') != 'chest'], default=HDR_TOP + 140)
+
+
+# ---- cards (photo) and the floor plan
+def crop_borders(img, tol=14):
+    """trim flat letterbox / pillarbox borders (e.g. listing-site bars)."""
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    ref = float(np.median([g[2, 2], g[2, -3], g[-3, 2], g[-3, -3]]))
+
+    def flat(v):
+        return v.std() < 6 and abs(v.mean() - ref) < tol
+
+    y0, y1, x0, x1 = 0, g.shape[0], 0, g.shape[1]
+    while y0 < y1 - 10 and flat(g[y0, x0:x1]):
+        y0 += 1
+    while y1 - 1 > y0 + 10 and flat(g[y1 - 1, x0:x1]):
+        y1 -= 1
+    while x0 < x1 - 10 and flat(g[y0:y1, x0]):
+        x0 += 1
+    while x1 - 1 > x0 + 10 and flat(g[y0:y1, x1 - 1]):
+        x1 -= 1
+    m = 2 if (x0 or y0 or x1 < g.shape[1] or y1 < g.shape[0]) else 0
+    return img[y0 + m:y1 - m, x0 + m:x1 - m], (x0 + m, y0 + m, x1 - m, y1 - m)
+
+
+def _tilt_h(w, h, ax, ay, f=1600.0):
+    cx, cy = w / 2.0, h / 2.0
+    rx, ry = math.radians(ax), math.radians(ay)
+    src, dst = [], []
+    for x, y in ((0, 0), (w, 0), (w, h), (0, h)):
+        X, Y, Z = x - cx, y - cy, 0.0
+        Y, Z = Y * math.cos(rx) - Z * math.sin(rx), Y * math.sin(rx) + Z * math.cos(rx)
+        X, Z = X * math.cos(ry) + Z * math.sin(ry), -X * math.sin(ry) + Z * math.cos(ry)
+        src.append((x, y))
+        dst.append((cx + f * X / (f + Z), cy + f * Y / (f + Z)))
+    return cv2.getPerspectiveTransform(np.float32(src), np.float32(dst)), dst
+
+
+def _rr_mask(w, h, r, ss=4):
+    m = Image.new('L', (w * ss, h * ss), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w * ss - 1, h * ss - 1], r * ss, fill=255)
+    return np.asarray(m.resize((w, h), Image.LANCZOS), np.float32) / 255.0
+
+
+# ---- photo cards: split frame (card on navy above, his normal video below)
+def gfx_prepare_card(P, c):
+    if c['kind'] == 'photo':
+        img = cv2.imread(c['image'])
+        img, box = crop_borders(img)
+        c['crop_box'] = box
+        c['ar'] = img.shape[1] / float(img.shape[0])              # the photo's real shape
+        sc = (0.92 * W * (1 + CARD_KB) * 1.15) / img.shape[1]
+        if sc < 1:
+            img = cv2.resize(img, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+        c['photo'] = img
+        c['focus'] = tuple(c['item'].get('focus', (0.5, 0.5)))
+    else:
+        prepare_plan(P, c)
+
+
+_CMASK = {}
+
+
+def _card_masks(cw, ch):
+    """rounded mask, thin orange ring, soft dark shadow, soft orange glow."""
+    key = (cw, ch)
+    if key not in _CMASK:
+        B = CARD_BORDER
+        rr = _rr_mask(cw, ch, CARD_R, ss=2)
+        inner = _rr_mask(cw - 2 * B, ch - 2 * B, CARD_R - B, ss=2)
+        ring = rr.copy()
+        ring[B:ch - B, B:cw - B] *= (1 - inner)
+        pad = 56
+        base = np.zeros((ch + 2 * pad, cw + 2 * pad), np.float32)
+        base[pad:pad + ch, pad:pad + cw] = rr
+        glow = cv2.GaussianBlur(base, (0, 0), 18) * 0.38
+        sh = np.zeros_like(base)
+        sh[pad + 16:pad + 16 + ch, pad:pad + cw] = rr
+        sh = cv2.GaussianBlur(sh, (0, 0), 18) * 0.55
+        _CMASK[key] = (rr, ring, sh, glow, pad)
+        if len(_CMASK) > 60:
+            _CMASK.pop(next(iter(_CMASK)))
+    return _CMASK[key]
+
+
+def face_seen_src(P, ts):
+    """a face (even part of one at the edge) was detected near source time ts."""
+    tt = P.track.t
+    if not len(tt):
+        return False
+    k = int(np.searchsorted(tt, ts))
+    best = min([j for j in (k - 1, k) if 0 <= j < len(tt)], key=lambda j: abs(tt[j] - ts))
+    return abs(tt[best] - ts) <= 0.16 and bool(P.track.s[best][1])
+
+
+def face_ok_src(P, ts):
+    """his whole face is in the filmed frame at source time ts (nearest analysis sample)."""
+    tt = P.track.t
+    if not len(tt):
+        return True
+    k = int(np.searchsorted(tt, ts))
+    best = min([j for j in (k - 1, k) if 0 <= j < len(tt)], key=lambda j: abs(tt[j] - ts))
+    if abs(tt[best] - ts) > 0.16:
+        return True
+    f = P.track.s[best][1]
+    return bool(f) and f['x'] >= 3 and f['x'] + f['w'] <= W - 3 and f['y'] >= 0 and f['y'] + f['h'] <= H
+
+
+def face_in5(P, t):
+    """his whole face is in the shot, its centre at least 5 % inside the frame (else 'away')."""
+    ts = P.tl.o2s(min(t, P.tl.dur - 1e-3))
+    if not face_seen_src(P, ts):
+        return False
+    f = face_out(P, t, raw=True)
+    if f is None:
+        return False
+    cxf = (f[0] + f[2]) / 2.0
+    return EDGE5 * W <= cxf <= (1 - EDGE5) * W
+
+
+def face_any(P, t):
+    """any detected face box at t (also part of a face at the edge), else None."""
+    ts = P.tl.o2s(min(t, P.tl.dur - 1e-3))
+    if not face_seen_src(P, ts):
+        return None
+    return face_out(P, t, raw=True)
+
+
+def _grow(r, g):
+    return (r[0] - g, r[1] - g, r[2] + g, r[3] + g)
+
+
+def _hdr_bottom_at(P, t):
+    hd = [h for h in P.gfx_heads if h['t0'] - 0.2 <= t < h['t1'] + 0.3 and h.get('mode') != 'chest']
+    return max(h['rect'][3] for h in hd) + HDR_RISE if hd else TOP_SAFE
+
+
+CARD_WMIN, CARD_WMAX, CARD_WT = 0.75, 0.80, 0.78    # v8g: photo cards 75-80 % of the frame width (78 % target,
+                                                    # the 3D tilt adds ~1 %)
+CARD_AR_MAX = 2.6                                   # the photo may be cropped up to this wide a shape to keep it big
+CARD_MARGIN = 14                                    # px kept inside the Instagram lines (room for the tilt)
+CARD_LEFT = 0.02 * W                                # a little left of centre (away from the right-side buttons)
+
+
+def card_tab_h(P):
+    em = max(60, min(P.cap_em, CARD_CAP_EM))
+    return cap_h('blk', em) + 0.22 * em + 2 * 16 + 4
+
+
+def card_geom(P, ar, top_min, bottom_max=None):
+    """v8g card rectangle: 75-80 % wide, a little left of centre and clear of Instagram's right 12 %, bottom edge on
+    the 85 % line (minus the tilt margin), never above top_min. The caption tab sits on the top edge, so the card
+    starts 0.55 tab heights below top_min. The photo is cropped to the card's shape (up to 2.4:1) if it must be
+    flatter to fit; None if even a 75 % wide 2.4:1 card does not fit."""
+    bottom_max = IG_BOTTOM * H - CARD_MARGIN if bottom_max is None else bottom_max
+    tab = card_tab_h(P)
+    top_card = top_min + 0.55 * tab
+    avail = bottom_max - top_card
+    w = CARD_WT * W
+    h_ = w / ar
+    if h_ > avail:
+        h_ = avail
+        if w / max(1.0, h_) > CARD_AR_MAX:
+            w = max((CARD_WMIN + 0.02) * W, min(w, CARD_AR_MAX * h_))   # >= 77 %: 75 % even after the 3D tilt
+            if w / max(1.0, h_) > CARD_AR_MAX + 1e-6:
+                return None
+    x1 = min(W / 2.0 + w / 2.0 - CARD_LEFT, IG_RIGHT * W - CARD_MARGIN)
+    x0 = x1 - w
+    y1 = bottom_max
+    y0 = y1 - h_
+    return (x0, y0, x1, y1)
+
+
+def cards_wide(P):
+    """v8g: no zoom-in while a photo card is up - the card needs the room under his face."""
+    changed = False
+    for c in P.gfx_cards:
+        if c['kind'] != 'photo':
+            continue
+        a, b = c['t0'] - 0.05, c['t1'] + 0.05
+        new = []
+        for z in P.zones:
+            if z['t1'] <= a or z['t0'] >= b or z['z'] <= 1.0 + 1e-3:
+                new.append(z)
+                continue
+            aa, bb = max(z['t0'], a), min(z['t1'], b)
+            if aa - z['t0'] < 0.3:
+                aa = z['t0']
+            if z['t1'] - bb < 0.3:
+                bb = z['t1']
+            if aa > z['t0']:
+                new.append(dict(z, t0=z['t0'], t1=aa))
+            new.append(dict(z, t0=aa, t1=bb, z=1.0, level='WIDE'))
+            if bb < z['t1']:
+                new.append(dict(z, t0=bb, t1=z['t1']))
+            changed = True
+        P.zones = new
+    if changed:
+        merged = []
+        for z in P.zones:
+            if merged and abs(merged[-1]['z'] - z['z']) < 1e-3 and abs(merged[-1].get('shift', 0) - z.get('shift', 0)) < 1:
+                merged[-1]['t1'] = z['t1']
+            else:
+                merged.append(z)
+        P.zones = merged
+        refresh_crops(P)
+    return changed
+
+
+def gfx_card_modes(P, c):
+    """v8g: the card's 'shows'. Normal: a big card (75-80 % wide) under his face (4 % gap, caption tab on its top
+    edge), bottom on the 85 % line. 'Away' (he turned out of the shot): the same size under the header over the
+    real footage - it slides out BEFORE any part of his face enters its area. Shows change like a carousel."""
+    fpsf = float(P.fps)
+    n = max(1, int(math.ceil((c['t1'] - c['t0']) * fpsf)))
+    ts = [c['t0'] + k / fpsf for k in range(n)]
+    ok = [face_in5(P, t) for t in ts]
+    anyf = [face_any(P, t) for t in ts]
+    hb = max(_hdr_bottom_at(P, t) for t in ts) + 18
+    ar = c['ar']
+    gap4 = 0.05 * H                                          # 4 % + a margin for face-detection jitter
+    tab = card_tab_h(P)
+    c['tab_h'] = tab
+    c['rect_a'] = card_geom(P, ar, hb) or card_geom(P, CARD_AR_MAX, hb)
+    fs = [f for f, o in zip(anyf, ok) if o and f]
+    c['rect_n'] = None
+    if fs:
+        a = np.array([f for f in anyf if f])                 # every face seen (also at the frame edge)
+        fbox = float(np.percentile(a[:, 3], c.get('_fbox_pct', 100)))   # bottom of his face box (chin)
+        c['face_span'] = (float(a[:, 1].min()), fbox)
+        c['rect_n'] = card_geom(P, ar, fbox + gap4)
+        if c['rect_n'] is None and c.get('_fbox_pct', 100) == 100:   # he leans in now and then: size the card
+            fbox = float(np.percentile(a[:, 3], 75))                   # on 3/4 of the frames; it hides where it
+            c['rect_n'] = card_geom(P, ar, fbox + gap4)                # would touch him
+        c['place'] = 'under his face (4 %% gap), caption tab on the top edge' if c['rect_n'] else 'no room'
+    if c['rect_n'] is None:
+        if fs:
+            P.gfx_log.append('card %s: no room for a 75 %% card under his face - shown only where he is out of '
+                             'the shot' % os.path.basename(c['image']))
+        c['rect_n'], c['place'] = c['rect_a'], ('away' if not fs else 'away only (no room under his face)')
+        no_norm = bool(fs)
+    else:
+        no_norm = False
+    c['cap_a'] = c['rect_a'][1] - 0.05 * tab
+    c['cap_n'] = c['rect_n'][1] - 0.05 * tab
+    side = 1.0
+    if fs:
+        side = -1.0 if float(np.median([(f[0] + f[2]) / 2 for f in fs])) > W / 2 else 1.0
+    ga = _grow(c['rect_a'], gap4)
+    gn = _grow(c['rect_n'], gap4)
+    gn_tab = (c['rect_n'][0], c['cap_n'] - 0.5 * tab - gap4, c['rect_n'][2], c['rect_n'][3])
+    away_ok = [(not o) and (f is None or not rect_hit(ga, f)) for o, f in zip(ok, anyf)]
+    norm_ok = [(f is None or (not rect_hit(gn, f) and not rect_hit(gn_tab, f))) and not no_norm for f in anyf]
+    want_away = [not o for o in ok]
+    shows, k = [], 0
+    IN, OUT = CARD_IN_F, CARD_OUT_F
+    while k < n:
+        if want_away[k] and away_ok[k]:
+            j = k
+            while j < n and want_away[j] and away_ok[j]:
+                j += 1
+            shows.append(['away', k, j])
+            k = j
+        else:
+            k += 1
+    segs, cur = [], 0
+    for sh in shows:
+        if sh[1] > cur:
+            segs.append(['normal', cur, sh[1]])
+        segs.append(sh)
+        cur = sh[2]
+    if cur < n:
+        segs.append(['normal', cur, n])
+    # a 'normal' run where the card would touch his face is not shown (split it where it clashes)
+    segs2 = []
+    for kind, a_, b_ in segs:
+        if kind != 'normal':
+            segs2.append([kind, a_, b_])
+            continue
+        q = a_
+        while q < b_:
+            if not norm_ok[q]:
+                q += 1
+                continue
+            r = q
+            while r < b_ and norm_ok[r]:
+                r += 1
+            segs2.append(['normal', q, r])
+            q = r
+    minlen = IN + OUT + int(0.25 * fpsf)                 # a show needs its swing in + out + a moment up
+    segs = [s_ for s_ in segs2 if s_[2] - s_[1] >= minlen]
+    out = []
+    for i, (kind, a_, b_) in enumerate(segs):
+        t0 = c['t0'] + a_ / fpsf
+        t1 = c['t0'] + b_ / fpsf
+        if i + 1 < len(segs) and segs[i + 1][1] == b_ and kind == 'normal':
+            t1 = c['t0'] + segs[i + 1][1] / fpsf
+        r_ = c['rect_a'] if kind == 'away' else c['rect_n']
+        out.append(dict(kind=kind, t0=t0, t1=t1, rect=r_, cap=c['cap_a'] if kind == 'away' else c['cap_n'],
+                        cap_cx=(r_[0] + r_[2]) / 2.0, cap_w=(r_[2] - r_[0]) - 70, side=side))
+    for i in range(1, len(out)):                  # overlap OUT frames: next one comes in while this one leaves
+        if out[i]['t0'] - out[i - 1]['t1'] < 0.05:
+            out[i]['t0'] = max(out[i - 1]['t0'] + 0.3, out[i - 1]['t1'] - OUT / fpsf)
+    groups = []                                   # v8h: shows that touch (carousel) count as one stay on screen;
+    for s_ in out:                                # a stay shorter than 2.0 s is not shown
+        if groups and s_['t0'] <= groups[-1][-1]['t1'] + 1e-3:
+            groups[-1].append(s_)
+        else:
+            groups.append([s_])
+    out = [s_ for g_ in groups if g_[-1]['t1'] - g_[0]['t0'] >= CARD_MIN_ON - 1e-6 for s_ in g_]
+    cover = sum(s_['t1'] - s_['t0'] for s_ in out)
+    if os.environ.get('NR_CARD_DEBUG'):
+        log('      card %s pct %s: n %d, face ok %d, rect_n %s, norm_ok %d, away_ok %d, segs %s, cover %.2f' % (
+            os.path.basename(c['image']), c.get('_fbox_pct', 100), n, sum(ok), [round(v) for v in c['rect_n']],
+            sum(norm_ok), sum(away_ok), segs2, cover))
+    if cover < 0.5 * (c['t1'] - c['t0']) and c.get('_fbox_pct', 100) > 50 and fs:
+        # v8g: he leans in now and then - size the card on fewer frames; it hides where it would touch him
+        best_prev = (cover, out)
+        c['_fbox_pct'] = {100: 75, 75: 50}.get(c.get('_fbox_pct', 100), 50)
+        gfx_card_modes(P, c)
+        if sum(s_['t1'] - s_['t0'] for s_ in c['shows']) >= best_prev[0]:
+            return
+        out = best_prev[1]
+    c['shows'] = out
+    c['away'] = [(s_['t0'], s_['t1']) for s_ in out if s_['kind'] == 'away']
+    c['norm_clash'] = [round(t, 2) for t, o in zip(ts, norm_ok) if not o]
+    lab = c['item'].get('label')
+    c['label'] = None
+    if lab:
+        tl = gfx_time(P, lab.get('at') or c['item']['start'])
+        c['label'] = dict(text=lab['text'], icon=lab.get('icon'), t=tl if tl is not None else c['t0'])
+
+
+def card_shows(P, t):
+    out = []
+    for c in getattr(P, 'gfx_cards', []):
+        if c['kind'] == 'photo':
+            for s_ in c.get('shows', []):
+                if s_['t0'] <= t < s_['t1']:
+                    out.append((c, s_))
+    return out
+
+
+def show_uv(P, s_, t):
+    fpsf = float(P.fps)
+    return clamp((t - s_['t0']) * fpsf / CARD_IN_F, 0, 1), clamp((s_['t1'] - t) * fpsf / CARD_OUT_F, 0, 1)
+
+
+def card_e(P, c, t):
+    for s_ in c.get('shows', []):
+        if s_['t0'] <= t < s_['t1']:
+            ui, uo = show_uv(P, s_, t)
+            return min(ui, uo)
+    return 0.0
+
+
+def card_f(P, c, t):
+    for s_ in c.get('shows', []):
+        if s_['t0'] <= t < s_['t1'] and s_['kind'] == 'away':
+            return 1.0
+    return 0.0
+
+
+def card_rect(P, c, t):
+    for s_ in c.get('shows', []):
+        if s_['t0'] <= t < s_['t1']:
+            return s_['rect']
+    return c.get('rect_n')
+
+
+def gfx_dy(P, t):
+    """v8e: no band - the real frame is never moved."""
+    return 0.0
+
+
+def _gfx_dy0(P, t):
+    return 0.0
+
+
+def card_at(P, t):
+    for c in getattr(P, 'gfx_cards', []):
+        if c['kind'] == 'photo' and c['t0'] <= t < c['t1']:
+            return c
+    return None
+
+
+def plan_at(P, t):
+    for c in getattr(P, 'gfx_cards', []):
+        if c['kind'] == 'plan' and c['t0'] <= t < c['t1']:
+            return c
+    return None
+
+
+def plan_cover(P, t, panel=False):
+    """the floor plan is a full-screen, opaque cut: 1 while it is up, else 0."""
+    return 1.0 if plan_at(P, t) is not None else 0.0
+
+
+def gfx_matrix(P, t):
+    """v8d: only the header-band move (translation, bottom cropped); the real video is never split or shrunk."""
+    if not getattr(P, 'gfx_ready', False):
+        return None
+    dy = gfx_dy(P, t)
+    if dy < 0.5:
+        return None
+    return np.array([[1.0, 0, 0], [0, 1.0, dy]])
+
+
+def gfx_frame(P, img, t):
+    G = gfx_matrix(P, t)
+    if G is None:
+        return img
+    return cv2.warpAffine(img, G, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+
+def gfx_cap_mode(P, t):
+    """None = normal caption under his chin; 'hide' while a card swings in / out; ('at', cy) = next to the card."""
+    sh = card_shows(P, t)
+    if not sh:
+        return None
+    if len(sh) > 1:
+        return 'hide'
+    c, s_ = sh[0]
+    ui, uo = show_uv(P, s_, t)
+    if ui < 0.999 or uo < 0.999:
+        return 'hide'
+    if s_['cap'] is None:
+        return None
+    cy = s_['cap']
+    f = face_any(P, t)
+    if f is not None and s_['kind'] == 'normal':              # v8h: when he leans closer, the tab slides down the
+        tab = c.get('tab_h', card_tab_h(P))                  # card edge (at most until it hangs fully inside the
+        need = f[3] + 0.08 * (f[3] - f[1]) + 0.04 * H + tab / 2.0 + 2    # card) so it keeps 4 % from his face as a
+        cy = min(max(cy, need), s_['rect'][1] + tab / 2.0)    # detector sees it on the finished frame (jaw incl.)
+        cy = min(s_['cap'] + 6 * math.ceil((cy - s_['cap']) / 6.0 - 1e-6), s_['rect'][1] + tab / 2.0)
+    return ('at', cy, s_.get('cap_cx', CAP_CX), s_.get('cap_w', CAP_MAXW - 52))
+
+
+# ---- drawing
+_SCRIM = {}
+
+
+def gfx_draw(P, img, t, out_i, bl, stats):
+    """v8e: no navy band and no top scrim; the header (on its own soft pill) is always shown; cards float."""
+    fpsf = float(P.fps)
+    ti = getattr(P, 'title', None)
+    if ti is not None and t < TITLE_T1 + 4 / fpsf:                  # v8i: the cover title (frame 0 on)
+        a = 1.0 if t < TITLE_T1 else max(0.0, 1 - (t - TITLE_T1) * fpsf / 4.0)
+        spr = ti['spr']
+        bl.blit_scaled(img, spr, ti['xy'][0] + spr.shape[1] / 2.0, ti['xy'][1] + spr.shape[0] / 2.0, 1.0, a, 'title')
+        if a > 0.05:
+            stats['gfx'].append((t, 'title', ti['rect'], ti['text']))
+    pc = plan_at(P, t)
+    if pc is not None:
+        draw_plan(P, img, t, pc, 1.0, bl, stats)
+    vis = 0.0 if pc is not None else 1.0
+    shown = []
+    for k, h in enumerate(P.gfx_heads):
+        if h.get('hidden'):
+            continue
+        if h['t0'] <= t < h['t1']:
+            kf = (t - h['t0']) * fpsf
+            if k and abs(P.gfx_heads[k - 1]['t1'] - h['t0']) < 1e-3 and not h['instant']:
+                kf -= HDR_DELAY                                   # the old header starts leaving first
+            shown.append((h, kf, 0.0))
+        elif h['t1'] <= t < h['t1'] + HDR_OUT_F / fpsf and not h.get('no_out'):
+            shown.append((h, 99, (t - h['t1']) * fpsf / HDR_OUT_F))
+    if shown and vis > 0.004:
+        for h, kf, ou in shown:
+            draw_header(P, img, h, kf, ou, vis, bl, t, stats)
+    if pc is None:
+        for c, s_ in card_shows(P, t):                            # carousel: the leaving one first
+            draw_card_show(P, img, t, c, s_, bl, stats)
+
+
+def _hdr_part(h, kf, lag, ou):
+    if h['instant']:
+        u = 1.0
+    else:
+        u = ease_out(clamp((kf - lag) / float(HDR_IN_F - 2 * HDR_LAG), 0, 1))
+    dy = HDR_RISE * (1 - u) - 8 * ease_io(ou)
+    return u * (1 - ou), dy
+
+
+def ease_in(u):
+    u = clamp(u, 0, 1)
+    return u * u * u
+
+
+def ease_out_back(u, s=1.7):
+    u = clamp(u, 0, 1) - 1
+    return 1 + u * u * ((s + 1) * u + s)
+
+
+_LABEL = {}
+
+
+def label_pill(text, icon):
+    """orange pill, navy line-icon + his words."""
+    key = (text, icon)
+    if key not in _LABEL:
+        em = 42
+        f = font('b', em)
+        tw_ = f.getlength(text)
+        ic = 34 if icon else 0
+        pw, ph = int(tw_ + 44 + (ic + 12 if icon else 0)), 62
+        im = Image.new('RGBA', (pw + 30, ph + 30), (0, 0, 0, 0))
+        m = Image.new('L', im.size, 0)
+        ImageDraw.Draw(m).rounded_rectangle([15, 15, 15 + pw, 15 + ph], ph // 2, fill=255)
+        im = Image.alpha_composite(im, _soft_shadow(m, 6, 0.45, 4))
+        pill = Image.new('RGBA', im.size, ORANGE + (255,))
+        pill.putalpha(m)
+        im = Image.alpha_composite(im, pill)
+        x = 15 + 22
+        if icon:
+            li = line_icon(icon, ic, NAVY, sw=8)
+            im.alpha_composite(li, (int(x), int(15 + (ph - ic) / 2)))
+            x += ic + 12
+        ImageDraw.Draw(im).text((x, 15 + ph / 2.0 + 1), text, font=f, fill=NAVY + (255,), anchor='lm')
+        _LABEL[key] = np.asarray(im, np.float32) / 255.0
+        a = _LABEL[key]
+        a = np.dstack([a[..., 2] * a[..., 3] * 255, a[..., 1] * a[..., 3] * 255, a[..., 0] * a[..., 3] * 255, a[..., 3]])
+        _LABEL[key] = a.astype(np.float32)
+    return _LABEL[key]
+
+
+def _count_text(text, u):
+    m = re.match(r'^(\d+)(.*)$', text)
+    if not m or u >= 1 or int(m.group(1)) < 10:
+        return text
+    return '%d%s' % (int(round(int(m.group(1)) * ease_out(u))), m.group(2))
+
+
+def draw_card_show(P, img, t, c, s_, bl, stats):
+    """v8e: the card swings in from the side (3D flip rotateY 70 -> 0 with a spring overshoot, growing shadow,
+    light sweep, 12 f), slow push-in + slight parallax while up, label pill on its corner when he says the words,
+    exits by sliding / flipping out to the other side (8 f)."""
+    fpsf = float(P.fps)
+    ui, uo = show_uv(P, s_, t)
+    r = s_['rect']
+    cw = int(round((r[2] - r[0]) / 4.0) * 4)
+    ch = int(round((r[3] - r[1]) / 4.0) * 4)
+    ph = c['photo']
+    p = clamp((t - c['t0']) / max(0.1, c['t1'] - c['t0']), 0, 1)
+    z = 1 + CARD_KB * ease_io(p)
+    asp = cw / float(ch)
+    sw, sh = ph.shape[1], ph.shape[0]
+    bw, bh = (sw, sw / asp) if sw / float(sh) < asp else (sh * asp, sh)
+    cw_, ch_ = bw / z, bh / z
+    fx, fy = c['focus']
+    side = s_['side']
+    par = (1 - ease_out(ui)) * 0.05 * side + (p - 0.5) * 0.035   # parallax: content lags the card's swing
+    cx_ = clamp(fx * sw + par * sw, cw_ / 2, sw - cw_ / 2)
+    cy_ = clamp(fy * sh + (p - 0.5) * 0.02 * sh, ch_ / 2, sh - ch_ / 2)
+    sx = cw_ / cw
+    M = np.array([[sx, 0, cx_ - cw_ / 2], [0, sx, cy_ - ch_ / 2]], np.float32)
+    content = cv2.warpAffine(ph, M, (cw, ch), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP,
+                             borderMode=cv2.BORDER_REFLECT).astype(np.float32)
+    if 0.25 < ui < 1.0:                                           # quick light sweep across the photo
+        q = (ui - 0.25) / 0.75
+        xx = np.arange(cw, dtype=np.float32)[None, :] + 0.45 * np.arange(ch, dtype=np.float32)[:, None]
+        band = np.exp(-((xx - (q * 1.6 - 0.3) * (cw + 0.45 * ch)) / 70.0) ** 2) * 0.45 * math.sin(math.pi * q)
+        content = content + (255 - content) * band[..., None]
+    rr, ring, sh_, glow, pad = _card_masks(cw, ch)
+    Hc, Wc = ch + 2 * pad, cw + 2 * pad
+    can = np.zeros((Hc, Wc, 4), np.float32)
+    og = np.array(ORANGE[::-1], np.float32)
+    sa = 0.35 + 0.65 * ease_out(ui)                               # shadow grows as it lands
+    can[..., :3] = glow[..., None] * og
+    can[..., 3] = np.maximum(glow, sh_ * sa)
+    can[..., :3] *= (glow / np.maximum(can[..., 3], 1e-4))[..., None]
+    reg = can[pad:pad + ch, pad:pad + cw]
+    rr3, ring3 = rr[..., None], ring[..., None]
+    col = content * (1 - ring3) + og * ring3
+    reg[..., :3] = col * rr3 + reg[..., :3] * (1 - rr3)
+    reg[..., 3:] = rr3 + reg[..., 3:] * (1 - rr3)
+    lab = c.get('label')
+    if lab and t >= lab['t'] - 0.02:                              # label pill pops onto the card's corner
+        k = (t - lab['t']) * fpsf
+        sp = 1.12 * ease_out(k / 4.0) if k < 4 else (1.12 - 0.12 * ease_io((k - 4) / 3.0) if k < 7 else 1.0)
+        txt = _count_text(lab['text'], k / 14.0)
+        pl = label_pill(txt, lab['icon'])
+        if sp > 0.05:
+            if abs(sp - 1) > 1e-3:
+                pl = cv2.resize(pl, None, fx=sp, fy=sp, interpolation=cv2.INTER_LINEAR)
+            hh, ww = pl.shape[:2]
+            x0, y0 = pad + 14, max(pad + 14, pad + ch - hh - 14)     # v8g: bottom-left corner (tab on the top edge)
+            x1, y1 = min(Wc, x0 + ww), min(Hc, y0 + hh)
+            sub = pl[:y1 - y0, :x1 - x0]
+            reg2 = can[y0:y1, x0:x1]
+            reg2[:] = sub + reg2 * (1 - sub[..., 3:4])
+    # motion: swing in from the side with a 3D flip + spring; out to the other side
+    if ui < 1.0:                                                  # v8g: in from the LEFT (never through the
+        e = ease_out_back(ui, 1.9)                                # right-side button area); the spring is in
+        off = -(1 - min(e, 1.0)) * 0.85 * W                       # the flip only, so it never overshoots right
+        roty = -70.0 * (1 - e)
+    else:                                                         # out: flips away to the left and fades
+        q = ease_in(1 - uo) if uo < 1.0 else 0.0
+        off = -q * 0.30 * W
+        roty = 75.0 * q
+    Ht, corners = _tilt_h(Wc, Hc, CARD_TILT[0], CARD_TILT[1] + roty)
+    E = int(0.22 * max(cw, ch)) + 40                             # v8g: room so the near edge is never clipped
+    Ht = np.array([[1, 0, E], [0, 1, E], [0, 0, 1]], np.float64) @ Ht
+    can = cv2.warpPerspective(can, Ht, (Wc + 2 * E, Hc + 2 * E), flags=cv2.INTER_LINEAR, borderValue=0)
+    inner = cv2.perspectiveTransform(np.float32([[[pad, pad]], [[pad + cw, pad]], [[pad + cw, pad + ch]],
+                                                 [[pad, pad + ch]]]), Ht)[:, 0]
+    ix0, iy0 = inner.min(0)
+    ix1, iy1 = inner.max(0)
+    iw, ih = max(1.0, ix1 - ix0), max(1.0, iy1 - iy0)
+    ks = min(1.0, cw / iw, ch / ih)                              # v8g: the turning card never grows past its
+    cx, cy = (r[0] + r[2]) / 2.0 + off, (r[1] + r[3]) / 2.0      # rectangle (face gap + 85 % line kept)
+    Wt, Htt = can.shape[1], can.shape[0]
+    scx, scy = cx - ((ix0 + ix1) / 2.0 - Wt / 2.0) * ks, cy - ((iy0 + iy1) / 2.0 - Htt / 2.0) * ks
+    a = min(1.0, ui * 3.0) * (1.0 - 0.85 * (ease_in(1 - uo) if uo < 1.0 else 0.0))
+    bl.blit_scaled(img, can, scx, scy, ks, a, 'card')
+    br = (cx - iw * ks / 2.0, cy - ih * ks / 2.0, cx + iw * ks / 2.0, cy + ih * ks / 2.0)
+    full = ui >= 1 and uo >= 1
+    stats['gfx'].append((t, 'card' if full else 'card-move', br, os.path.basename(c['image'])))
+    # pointer: a thin orange line + dot from the card to the side of the frame nearest him
+    if full and s_['kind'] == 'normal':
+        kf = (t - s_['t0']) * fpsf - CARD_IN_F
+        pu = ease_out(clamp(kf / 6.0, 0, 1))
+        rs = -side                                                # his side of the frame
+        sx0 = (r[2] - 18) if rs > 0 else (r[0] + 18)               # v8g: outside the caption tab
+        sy0 = r[1]
+        ex = (IG_RIGHT * W - 24) if rs > 0 else 40
+        ey = r[1] - 96
+        fa = face_any(P, t)
+        if fa is not None and ey < fa[3] + 0.04 * H:                # never within 4 % of his face
+            ey = fa[3] + 0.04 * H
+        px_, py_ = sx0 + (ex - sx0) * pu, sy0 + (ey - sy0) * pu
+        if pu > 0.02 and sy0 - ey >= 24:
+            cv2.line(img, (int(sx0), int(sy0)), (int(px_), int(py_)), (255, 255, 255), 6, cv2.LINE_AA)
+            cv2.line(img, (int(sx0), int(sy0)), (int(px_), int(py_)), tuple(int(v) for v in ORANGE[::-1]), 3, cv2.LINE_AA)
+            cv2.circle(img, (int(px_), int(py_)), 11, (255, 255, 255), -1, cv2.LINE_AA)
+            cv2.circle(img, (int(px_), int(py_)), 7, tuple(int(v) for v in ORANGE[::-1]), -1, cv2.LINE_AA)
+            stats['gfx'].append((t, 'pointer', (min(sx0, px_) - 12, min(sy0, py_) - 12, max(sx0, px_) + 12,
+                                                max(sy0, py_) + 12), os.path.basename(c['image'])))
+
+
+def prepare_plan(P, c):
+    """crop the floor plan to the drawing (address / title / disclaimer and page borders fall outside),
+    white-out any "hide" boxes, scale to full width on a navy panel with a soft glow."""
+    img = cv2.imread(c['image'])
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    for b in c['item'].get('hide', []):
+        x0, y0, x1, y1 = [int(v) for v in b]
+        img[y0:y1, x0:x1] = 255
+        g[y0:y1, x0:x1] = 255
+    page = (g > 235).mean(0) > 0.5
+    xs = np.where(page)[0]
+    px0, px1 = (int(xs.min()), int(xs.max())) if len(xs) else (0, g.shape[1] - 1)
+    ink = ((g < 235).astype(np.uint8))
+    ink[:, :px0] = 0
+    ink[:, px1 + 1:] = 0
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(ink, np.ones((31, 31), np.uint8)))
+    if n <= 1:
+        x0, y0, x1, y1 = px0, 0, px1, g.shape[0]
+    else:
+        i = 1 + int(np.argmax(st[1:, 4]))
+        x0, y0, ww, hh = st[i][:4]
+        x0, y0, x1, y1 = x0 + 15, y0 + 15, x0 + ww - 15, y0 + hh - 15
+    m = 30
+    x0, y0, x1, y1 = max(0, x0 - m), max(0, y0 - m), min(g.shape[1], x1 + m), min(g.shape[0], y1 + m)
+    # anything else printed on the page (address, title, disclaimer) is outside the drawing component -> white
+    keep = (lab == (1 + int(np.argmax(st[1:, 4])))) if n > 1 else np.ones_like(g, bool)
+    crop = img[y0:y1, x0:x1].copy()
+    other = (ink[y0:y1, x0:x1] > 0) & ~keep[y0:y1, x0:x1]
+    crop[other] = 255
+    c['crop_box'] = (int(x0), int(y0), int(x1), int(y1))
+    cap_top = CAP_MAX_Y - P.gfx_cap_h - 4
+    top = PLAN_TOP                                         # its glow stays below the top 200 px
+    max_h = cap_top - 28 - top
+    pw = PLAN_W
+    ph = pw * crop.shape[0] / float(crop.shape[1])
+    if ph > max_h:
+        ph = max_h
+        pw = ph * crop.shape[1] / float(crop.shape[0])
+    pw, ph = int(round(pw)), int(round(ph))
+    sc = pw / float(crop.shape[1])
+    pl = cv2.resize(crop, (pw, ph), interpolation=cv2.INTER_AREA)
+    pad = 60
+    r = 26
+    Wc, Hc = pw + 2 * pad, ph + 2 * pad
+    rr = _rr_mask(pw, ph, r)
+    spr = np.zeros((Hc, Wc, 4), np.float32)
+    glow = np.zeros((Hc, Wc), np.float32)
+    glow[pad:pad + ph, pad:pad + pw] = rr
+    glow = cv2.GaussianBlur(glow, (0, 0), 26) * 0.55
+    gcol = np.array([255, 225, 200], np.float32)            # light blue-white glow (BGR)
+    spr[..., :3] = glow[..., None] * gcol
+    spr[..., 3] = glow
+    a = rr[..., None]
+    reg = spr[pad:pad + ph, pad:pad + pw]
+    reg[..., :3] = pl.astype(np.float32) * a + reg[..., :3] * (1 - a)
+    reg[..., 3:] = a + reg[..., 3:] * (1 - a)
+    c['panel'] = spr
+    c['cx'], c['cy'] = W / 2.0, top + ph / 2.0
+    c['rect'] = (c['cx'] - pw / 2.0, top, c['cx'] + pw / 2.0, top + ph)
+    c['bottom'] = c['rect'][3]
+    c['pad'] = pad
+    hl = c['item'].get('highlight')
+    c['hl'] = None
+    if hl:
+        box = hl['box'] if isinstance(hl, dict) else hl
+        hx0, hy0, hx1, hy1 = [(v - o) * sc for v, o in zip(box, (x0, y0, x0, y0))]
+        hx0, hy0, hx1, hy1 = hx0 + pad, hy0 + pad, hx1 + pad, hy1 + pad
+        lw = 6
+        e = 8
+        w_, h_ = int(hx1 - hx0 + 2 * e), int(hy1 - hy0 + 2 * e)
+        fill = _rr_mask(w_, h_, 12)
+        inner = np.zeros_like(fill)
+        inner[lw:h_ - lw, lw:w_ - lw] = _rr_mask(w_ - 2 * lw, h_ - 2 * lw, 8)
+        ring = fill * (1 - inner)
+        hs = np.zeros((h_, w_, 4), np.float32)
+        al = np.maximum(ring, inner * 0.30)
+        hs[..., 3] = al
+        for k, v in enumerate(ORANGE[::-1]):
+            hs[..., k] = v * al
+        c['hl'] = dict(spr=hs, x=hx0 - e, y=hy0 - e, label=(hl.get('label') if isinstance(hl, dict) else None))
+        c['hl_rect'] = (c['rect'][0] + hx0 - pad - e, c['rect'][1] + hy0 - pad - e,
+                        c['rect'][0] + hx1 - pad + e, c['rect'][1] + hy1 - pad + e)
+    bg = np.empty((H, W, 3), np.float32)
+    bg[:] = np.array(NAVY[::-1], np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    rad = np.exp(-(((xx - c['cx']) / 520.0) ** 2 + ((yy - c['cy']) / 640.0) ** 2))
+    bg += rad[..., None] * (np.array(BLUE[::-1], np.float32) - bg) * 0.55
+    c['bg'] = bg
+
+
+def draw_plan(P, img, t, c, cover, bl, stats):
+    """full screen and opaque, in and out on a cut; the room outline + soft fill fade in."""
+    fpsf = float(P.fps)
+    img[:] = c['bg']
+    spr = c['panel']
+    if c['hl'] is not None:
+        hk = (t - c['t0'] - PLAN_HL_DELAY) * fpsf
+        hu = ease_out(clamp(hk / PLAN_HL_F, 0, 1))
+        if hu > 0.004:
+            spr = spr.copy()
+            hs = c['hl']['spr']
+            x, y = int(round(c['hl']['x'])), int(round(c['hl']['y']))
+            reg = spr[y:y + hs.shape[0], x:x + hs.shape[1]]
+            a = hs[..., 3:4] * hu
+            reg[..., :3] = hs[..., :3] * hu + reg[..., :3] * (1 - a)
+            reg[..., 3:] = a + reg[..., 3:] * (1 - a)
+            if hu > 0.99:
+                stats['gfx_hl'] = stats.get('gfx_hl', 0) + 1
+    bl.blit_scaled(img, spr, c['cx'], c['cy'], 1.0, 1.0, 'plan')
+    stats['gfx'].append((t, 'plan', c['rect'], os.path.basename(c['image'])))
+
+
+# ---- planning hooks
+def gfx_filter_spoken(P):
+    """v8g: with a plan, the spoken hero icons (features / numbers only, not generic words) and big words stay -
+    a clip without photos keeps the full look - unless a card or the floor plan is up, or the header on screen
+    already says the same thing (a TIP badge header replaces the "first / second / third" badge icon)."""
+    busy = [(c['t0'] - 0.25, c['t1'] + 0.25) for c in P.gfx_cards]
+    def hdr_at(t):
+        return [h for h in P.gfx_heads if h['t0'] - 0.3 <= t < h['t1']]
+    def stems(txt):
+        return {stem(x) for x in re.findall(r'[a-z0-9]+', txt.lower()) if x not in STOPS and len(x) > 1}
+    keep_v, dropped = [], []
+    for g in P.visuals:
+        c = g['chips'][0]
+        why = None
+        if c['prio'] >= 2:
+            why = 'generic word'
+        elif any(g['t0'] < b and g['t1'] > a for a, b in busy):
+            why = 'card / plan on screen'
+        else:
+            for h in hdr_at(g['t0']):
+                if stems(h['headline']) & (stems(c['label']) | stems(c['word'])) or \
+                        (c['icon'].startswith('badge') and h.get('tip')) or \
+                        (h.get('icon') and h['icon'] == {'bed': 'bed', 'bath': 'bath', 'car': 'car', 'pool': 'pool',
+                                                         'kitchen': 'kitchen', 'ruler': 'expand', 'pin': 'map-pin',
+                                                         'calendar': 'calendar', 'phone': 'phone', 'key': 'key',
+                                                         'star': 'star', 'people': 'people', 'sun': 'sun'}.get(c['icon'])):
+                    why = 'the header already says it'
+        if why:
+            dropped.append('icon "%s" (%s)' % (c['label'], why))
+        else:
+            keep_v.append(g)
+    keep_b = []
+    for b in P.bigwords:
+        why = None
+        if any(b['t0'] < y and b['t1'] > x for x, y in busy):
+            why = 'card / plan on screen'
+        elif any(stems(h['headline']) & stems(b['text']) for h in hdr_at(b['t0'])):
+            why = 'the header already says it'
+        if why:
+            dropped.append('big word "%s" (%s)' % (b['text'], why))
+        else:
+            keep_b.append(b)
+    P.visuals, P.bigwords = keep_v, keep_b
+    if dropped:
+        P.gfx_log.append('spoken extras left out: ' + '; '.join(dropped))
+
+
+def gfx_setup(P, G):
+    """after the cut: resolve times, build sprites, prepare cards / plan; zooms anchored at the top of the frame."""
+    P.gfx_cap_h = cap_h('blk', P.cap_em) + 0.22 * P.cap_em + 32
+    heads, cards = schedule_graphics(P, G)
+    for h in heads:
+        gfx_build_header(h)
+    for c in cards:
+        gfx_prepare_card(P, c)
+    P.gfx_on = bool(heads or cards)
+    band = np.empty((H, W, 3), np.float32)
+    band[:] = np.array(NAVY[::-1], np.float32)
+    P.gfx_band = band.astype(np.uint8)
+    if P.gfx_on:
+        P.gfx_top = True                       # punch-ins zoom from the top edge: his face moves DOWN, away from the header
+        refresh_crops(P)
+
+
+def gfx_limit_zones(P):
+    """a punch-in never pushes his chin below the caption line (captions always under the chin)."""
+    chin_max = CAP_MAX_Y - P.gfx_cap_h - 40
+    for z in P.zones:
+        fs = P.track.span(P.tl.o2s(z['t0']), P.tl.o2s(max(z['t0'], z['t1'] - 1e-3)))
+        if not fs:
+            continue
+        chin = float(np.percentile([f['y'] + f['h'] for f in fs], 98))
+        if any(f['x'] < EDGE5 * W or f['x'] + f['w'] > (1 - EDGE5) * W for f in fs):
+            z['z'] = 1.0                                      # v8e: face near the edge - keep all of the shot
+            continue
+        zmax = chin_max / (chin * (1 + PUSH))
+        if z['z'] > zmax + 1e-3:
+            z['z'] = max(1.0, round(zmax, 3))
+    refresh_crops(P)
+
+
+def _head_pen(r, e):
+    """how deep the rect reaches into his head ellipse (0 = clear)."""
+    cx, top, rx, bot = e
+    cy, ry = (top + bot) / 2.0, max(1.0, (bot - top) / 2.0)
+    dx = clamp(cx, r[0], r[2]) - cx
+    dy = clamp(cy, r[1], r[3]) - cy
+    return max(0.0, 1.0 - math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2))
+
+
+def _cranium(e):
+    """(centre x, hair top, half width, level of the brow) -> ellipse (cx, top, rx, bottom) of the top of his
+    head, mirrored below the brow so the ellipse is centred at the brow."""
+    cx, top, rx, brow = e
+    return (cx, top, rx, brow + (brow - top))
+
+
+def _rect_hits_head(r, e):
+    """rect vs his head (ellipse: centre x, hair top, half width, chin)."""
+    cx, top, rx, bot = e
+    cy, ry = (top + bot) / 2.0, max(1.0, (bot - top) / 2.0)
+    dx = clamp(cx, r[0], r[2]) - cx
+    dy = clamp(cy, r[1], r[3]) - cy
+    return (dx / rx) ** 2 + (dy / ry) ** 2 < 1.0
+
+
+def gfx_prepare_layout(P, upright=None):
+    """v8g: zooms limited (and off under a card), then the one-line headers placed from this clip's own head
+    position (segmentation pre-pass), then the card shows."""
+    P.gfx_ready = False
+    gfx_limit_zones(P)
+    cards_wide(P)
+    if getattr(P, 'title_text', None):
+        title_wide(P)
+    P.gfx_ready = True
+    if upright is not None:
+        P.gfx_upright = upright
+    gfx_layout_headers(P, P.gfx_upright)
+    for c in P.gfx_cards:
+        if c['kind'] == 'photo':
+            c.pop('_fbox_pct', None)
+            gfx_card_modes(P, c)
+    P.gfx_wins = []
+    if getattr(P, 'title_text', None):
+        build_title(P)
+
+
+def title_wide(P):
+    """v8i: no zoom under the selfie cover title - his face stays as small as filmed, leaving the most room."""
+    new = []
+    for z in P.zones:
+        if z['t0'] >= TITLE_T1 or z['z'] <= 1.0 + 1e-3:
+            new.append(z)
+            continue
+        if z['t1'] <= TITLE_T1 + 0.3:
+            new.append(dict(z, z=1.0, level='WIDE'))
+        else:
+            new.append(dict(z, t1=TITLE_T1, z=1.0, level='WIDE'))
+            new.append(dict(z, t0=TITLE_T1))
+    P.zones = new
+    refresh_crops(P)
+
+
+def gfx_after_layout(P):
+    P.gfx_hvis_arr = None
+
+
+def gfx_hvis(P, t):
+    a = getattr(P, 'gfx_hvis_arr', None)
+    if not a:
+        return 1.0
+    return a[int(clamp(round(t * float(P.fps)), 0, len(a) - 1))]
+
+
+def gfx_plan_overlaps(P, t0, t1):
+    return any(c['kind'] == 'plan' and c['t0'] < t1 and c['t1'] > t0 for c in getattr(P, 'gfx_cards', []))
+
+
+def gfx_events(P):
+    ev = []
+    for h in getattr(P, 'gfx_heads', []):
+        ev.append((h['t0'], 'header'))
+    for c in getattr(P, 'gfx_cards', []):
+        ev += [(c['t0'], c['kind'] + ' in'), (c['t1'], c['kind'] + ' out')]
+        ev += [(x, 'card full/split') for ab in c.get('full', []) for x in ab]
+        ev += [(x, 'card show') for s_ in c.get('shows', []) for x in (s_['t0'], s_['t1'])]   # in and out
+    return ev
+
+
+def gfx_word_check(P, G):
+    """every word in the plan comes from what he says (transcript) or from facts the user gave."""
+    vocab = set()
+    for k, w in enumerate(P.words):
+        c = w['w'].lower()
+        vocab.add(_wcore(c))
+        for part in re.split(r'[-\s]+', c):
+            vocab.add(_wcore(part))
+        if k:                                                    # "under cover" -> undercover
+            vocab.add(_wcore(P.words[k - 1]['w']) + _wcore(c))
+    facts = set()
+    for f in G.get('facts', []):
+        for part in re.split(r'[\s\-/]+', str(f).lower()):
+            facts.add(_wcore(part))
+    numw = {v: k for k, v in NUMW.items()}
+    bad = []
+    texts = [(h['kicker'] if not h['tip'] else '') + ' ' + h['headline'] for h in P.gfx_heads]
+    hk = G.get('hook')
+    if isinstance(hk, str) and hk.lower() not in ('header', 'none', 'off'):
+        texts.append(hk)
+    for c in P.gfx_cards:
+        if c['item'].get('label'):
+            texts.append(c['item']['label']['text'])
+        hl = c['item'].get('highlight')
+        if isinstance(hl, dict) and hl.get('label'):
+            texts.append(hl['label'])
+    for txt in texts:
+        for tok in re.split(r'[\s·&+/|,!?:.]+', txt.lower()):
+            tc = _wcore(tok)
+            if not tc or tok in GFX_GLUE or tc in GFX_GLUE:
+                continue
+            ok = tc in vocab or tc in facts or any(len(tc) >= 3 and v.startswith(tc) for v in vocab)
+            if not ok and re.fullmatch(r'\d+', tc):
+                ok = (int(tc) in numw and numw[int(tc)] in vocab) or any(v.startswith(tc) for v in vocab)
+            if not ok and tc in ('m²', 'm2', 'sqm'):
+                ok = ('square' in vocab and any(v.startswith(('meter', 'metre')) for v in vocab)) or \
+                    any(('m2' in v or 'm²' in v) for v in vocab)
+            if not ok and re.fullmatch(r'(\d+)(m²|m2)', tc):
+                ok = any(v.startswith(re.match(r'\d+', tc).group(0)) for v in vocab)
+            if not ok:
+                bad.append(tok)
+    return bad
+
+
+def gfx_sheet(path):
+    """review sheet: every line-icon, a one-line topic header and a TIP badge header (v8g)."""
+    cols, cell = 8, 130
+    Wd = max(W, cols * cell + 40)
+    im = Image.new('RGB', (Wd, 2 * cell + 60 + 420), NAVY)
+    d = ImageDraw.Draw(im)
+    for i, k in enumerate(LINE_ICONS):
+        x, y = 20 + (i % cols) * cell, 20 + (i // cols) * cell
+        ic = line_icon(k, 70)
+        im.paste(ic, (x + 30, y + 10), ic)
+        d.text((x + cell / 2, y + 100), k, font=font('sb', 18), fill=WARM, anchor='mm')
+    fr = np.zeros((420, Wd, 3), np.uint8)
+    fr[:] = np.array(BLUE[::-1], np.uint8)
+    bl = Blitter()
+    for j, h in enumerate((dict(headline='3 BED · 2 BATH', icon='house', tip=None),
+                           dict(headline='DECLUTTER FIRST', icon=None, tip=(1, 3)))):
+        gfx_build_header(h)
+        bl.blit(fr, h['seller'], h['seller_xy'][0], 20 + j * 200 - 0, 1.0, 'sheet')
+    im.paste(Image.fromarray(fr[..., ::-1]), (0, 2 * cell + 40))
+    im.save(path)
+    return len(LINE_ICONS)
+
+
+def font_em_ok(h):
+    return h.get('kem', 0) >= HDR_KICK_MIN
+
+
+def v8_checks(P, final, stats, line, log):
+    if not getattr(P, 'gfx_on', False):
+        return
+    fpsf = float(P.fps)
+    log('    --- v8d GRAPHICS PLAN ---')
+    G = P.gfx_plan
+    for m in P.gfx_log:
+        log('    [INFO] ' + m)
+    bad = gfx_word_check(P, G)
+    line(not bad, 'graphics words come only from what he says (or the given facts)%s'
+         % ((': NOT FOUND ' + ', '.join(sorted(set(bad)))) if bad else ''))
+    log('    [INFO] topic headers: ' + '; '.join('%.2f-%.2fs "%s / %s" %d%% size' % (
+        h['t0'], h['t1'], h['kicker'], h['headline'], round(100 * h['k'])) for h in P.gfx_heads))
+    line(not P.opt.bg_pop, 'real background as filmed: no blur, no darkened copy, no cut-out of him (background pop '
+                           'off, no matting, frame never moved to leave a gap)')
+    for c in P.gfx_cards:
+        it = c['item']
+        d = c['t0'] - it['t_word']
+        extra = ''
+        if c['kind'] == 'photo':
+            extra = ', floating %s' % c['place']
+        after_title = getattr(P, 'title', None) is not None and d > 0 and abs(c['t0'] - (TITLE_T1 + 0.05)) <= 0.1
+        line(abs(d) <= 0.2 or after_title, '%s "%s" starts %.2fs on "%s" (%+.2fs%s), until %.2fs%s' % (
+            'photo card' if c['kind'] == 'photo' else 'floor plan (full screen, opaque, cut in / out)',
+            os.path.basename(c['image']), c['t0'], it['start'], d,
+            ', slid in early so it is complete before his face leaves the shot' if c.get('moved') else
+            (', waits for the cover title (up to %.1f s)' % TITLE_T1 if after_title else ''), c['t1'], extra))
+        if c['kind'] == 'plan':
+            line(c['hl'] is not None and stats.get('gfx_hl', 0) > 0,
+                 'floor plan cropped to the drawing %s (address / disclaimer outside), highlight "%s"' % (
+                     c['crop_box'], (c['hl'] or {}).get('label') or '-'))
+    # every frame: his whole face in the frame (or covered by a full graphic), nothing on it, no edge through it
+    nfr = int(P.speech_end * fpsf)
+    gfx_by_f = {}
+    for t, kind, r, name in stats['gfx']:
+        gfx_by_f.setdefault(int(round(t * fpsf)), []).append((kind, r, name))
+    edges = {int(round(t * fpsf)): b for t, b in stats.get('edges', [])}
+    tabs_ = {int(round(t * fpsf)) for t, r in stats.get('tab_draw', [])}
+    caps = {int(round(t * fpsf)): r for t, r in stats.get('cap_draw', []) if int(round(t * fpsf)) not in tabs_}
+    out_f, on_face, edge_f, cap_f, chin_f, away, head_f = [], [], [], [], [], [], []
+    src_out, src_head = [], []
+    hdr_gap, head_min = 1e9, 1e9
+    for i in range(nfr):
+        t = i / fpsf
+        if plan_at(P, t) is not None:
+            continue
+        c = card_at(P, t)
+        full = c is not None and card_e(P, c, t) > 0.999 and card_f(P, c, t) > 0.999
+        if full:
+            continue
+        ok_src = face_ok_src(P, P.tl.o2s(min(t, P.tl.dur - 1e-3)))
+        f = face_out(P, t)
+        if c is not None and card_f(P, c, t) > 0.5:
+            away.append(round(t, 2))                     # turned away / face at the edge: big card over the footage
+            continue
+        if not ok_src:                                   # v8g: he moved out of the shot in the footage itself
+            src_out.append(round(t, 2))
+            continue
+        if f is None or f[0] < -2 or f[2] > W + 2 or f[1] < -2 or f[3] - CHIN_K * (f[3] - f[1]) > H + 2:
+            out_f.append(round(t, 2))
+            continue
+        e_ = card_e(P, c, t) if c is not None else 0.0
+        if e_ < 0.001 or e_ > 0.999:
+            ref = 0.0
+            room = f[1] - HAIR_K * (f[3] - f[1]) - ref
+            head_min = min(head_min, room)
+            if room < HEADROOM - 8 and zone_at(P, t)['z'] <= 1.0 + 1e-3:   # filmed that way: nothing to fix
+                src_head.append(round(t, 2))
+            elif room < HEADROOM - 8:
+                head_f.append(round(t, 2))
+        b = edges.get(i)
+        if b is not None and f[1] < b < f[3]:
+            edge_f.append(round(t, 2))
+        for kind, r, name in gfx_by_f.get(i, []):
+            if kind in ('header', 'plan'):                       # header: behind / above his head (own check)
+                continue
+            g4 = 0.04 * H - 2 if kind in ('card', 'card-move') else 0.0   # card keeps a 4 % gap from his face
+            if rect_hit((r[0] - g4, r[1] - g4, r[2] + g4, r[3] + g4), f):
+                on_face.append((round(t, 2), kind, name))
+        cr = caps.get(i)
+        if cr is not None:
+            if rect_hit(cr, f):
+                cap_f.append(round(t, 2))
+            elif cr[1] > f[1] and cr[1] < f[3] + 10:
+                chin_f.append(round(t, 2))
+    def rng(xs):
+        if not xs:
+            return ''
+        return ': %d frames, %s' % (len(xs), ', '.join('%.2f' % x for x in xs[:6]))
+    line(not out_f, 'his whole face inside the frame in every frame our framing controls (outside the cards)%s'
+         % rng(out_f))
+    if src_out or src_head:
+        log('    [INFO] filmed that way (not changed by the edit): %d frames where he turns / moves out of the shot, %d '
+            'frames where the phone cut the top of his head (no zoom there)' % (len(src_out), len(src_head)))
+    if away:
+        log('    [INFO] %d frames under a photo card where he has turned the camera away (%.2f-%.2fs): the real footage '
+            'is shown, crop held from the last good frame' % (len(away), away[0], away[-1]))
+    line(not head_f, 'top of his head never cut: at least %dpx (3%%) above his hair, closest %dpx%s'
+         % (HEADROOM, head_min if head_min < 1e8 else -1, rng(head_f)))
+    # v8e: every topic shows its header; sizes; no navy strip; cards / pointer never on his face (every frame)
+    seen = {}
+    for t, kind, r, name in stats['gfx']:
+        if kind == 'header':
+            seen[name] = seen.get(name, 0) + 1
+    topics = {}
+    for h in P.gfx_heads:                                     # v8g: per topic (a header may step out on a stretch)
+        tp = topics.setdefault(h.get('topic', h['headline']), [0.0, 0])
+        tp[0] += (h['t1'] - h['t0']) * fpsf
+        if not h.get('hidden'):
+            tp[1] += seen.get(h['headline'], 0) if h['headline'] not in [x.get('topic') for x in P.gfx_heads
+                                                                        if x is not h and x['headline'] == h['headline']] else 0
+    vis_t = {}
+    for t, kind, r, name in stats['gfx']:
+        if kind == 'header':
+            for h in P.gfx_heads:
+                if h['headline'] == name and h['t0'] - 0.01 <= t < h['t1'] + 0.2:
+                    vis_t[h.get('topic', name)] = vis_t.get(h.get('topic', name), 0) + 1
+                    break
+    miss = [tp for tp, (n, _) in topics.items() if vis_t.get(tp, 0) < 0.5 * n
+            - sum((min(c['t1'], 1e9) - c['t0']) * fpsf for c in P.gfx_cards if c['kind'] == 'plan')]
+    line(not miss, 'a header is shown for every topic (%s)%s' % (', '.join('%s: %s %d/%d px' % (
+        h['headline'], h['mode'], h['kem'], h['hem']) for h in P.gfx_heads), (' MISSING: ' + str(miss)) if miss else ''))
+    line(not stats.get('edges'), 'no navy strip at the top (only the floor plan has a navy background)')
+    log('    [INFO] one-line headers: %s' % '; '.join('"%s" %dpx %s%s' % (
+        h['headline'], h['hem'], h.get('mode'), ' (%s)' % h['geom']['align'] if h.get('mode') == 'corner' else '')
+        for h in P.gfx_heads))
+    line(all(HDR_EM_MIN <= h['hem'] <= HDR_EM_MAX for h in P.gfx_heads),
+         'every header on ONE line, %d-%d px (52-110), at the top: above / behind his head (<= 10 %% hidden) / in a corner '
+         '(readability of every frame: final-render check)%s' % (min([h['hem'] for h in P.gfx_heads] or [0]),
+                                                                 max([h['hem'] for h in P.gfx_heads] or [0]), ''))
+    for hd_ in getattr(P, 'hdr_footage', []):
+        log('    [INFO] header "%s" steps out %.2f-%.2fs: his head fills the top of the frame there (filmed that close) - '
+            'footage' % hd_)
+    ig = []
+    for t, kind, r, name in stats['gfx']:
+        if kind in ('card', 'header', 'pointer') and r[3] > IG_BOTTOM * H + 1:
+            ig.append((round(t, 2), kind, 'bottom'))
+        if kind in ('card', 'pointer') and r[2] > IG_RIGHT * W + 1 and r[3] > 0.45 * H and r[1] < 0.85 * H:
+            ig.append((round(t, 2), kind, 'right'))
+        if kind == 'header' and r[1] < IG_TOP * H:
+            ig.append((round(t, 2), kind, 'top'))
+    for i, cr in caps.items():
+        if cr[2] > IG_RIGHT * W + 1 and cr[3] > 0.45 * H:
+            ig.append((round(i / fpsf, 2), 'caption', 'right'))
+    line(not ig, 'Instagram safe zones: header below the top 8 %%, cards / pointer / captions clear of the right 12 %% '
+         '(45-85 %%) and above the bottom 15 %%%s' % ((': ' + str(ig[:6])) if ig else ''))
+    hits = []
+    for t, kind, r, name in stats['gfx']:
+        if kind in ('card', 'card-move', 'pointer'):
+            fa = face_any(P, t)
+            g = 0.04 * H - 2 if kind in ('card', 'card-move') else 0.0          # v8g: 4 % also while moving
+            if fa is not None and rect_hit(_grow(r, g), fa):
+                hits.append((round(t, 2), kind, name))
+    line(not hits, 'no card (in place: 4 %% gap; moving; pointer) touches his face - every card frame checked '
+         '(%d frames)%s' % (sum(1 for x in stats['gfx'] if x[1] in ('card', 'card-move')), (': ' + str(hits[:6])) if hits else ''))
+    sm = [round(100 * (s_['rect'][2] - s_['rect'][0]) / W, 1) for c in P.gfx_cards if c['kind'] == 'photo'
+          for s_ in c.get('shows', [])]
+    line(all(CARD_WMIN * 100 - 0.5 <= x <= CARD_WMAX * 100 + 0.5 for x in sm),
+         'photo cards %s %% of the frame width (75-80 %%), a little left of centre' % '/'.join(map(str, sm)))
+    ems = [c['em'] for c in P.caps] + [c2['em'] for c in P.caps for v in (c.get('_strip') or {}).values() for c2 in v]
+    line(min(ems) >= 60, 'every caption >= 60 px (smallest %d px)' % min(ems))
+    line(not on_face, 'no graphic on his face (every frame); header always above his face (closest %dpx; it dims if '
+         'his face comes up to it)%s'
+         % (hdr_gap if hdr_gap < 1e8 else -1, (': ' + str(on_face[:4])) if on_face else ''))
+    line(not edge_f, 'the split-frame edge never crosses his face (every slide frame)%s' % rng(edge_f))
+    line(not cap_f and not chin_f, 'captions never on his face, always under his chin (or in the navy strip under the '
+                                   'card)%s' % rng(cap_f + chin_f))
+    # v8d: cards vs header / captions, captions inside the safe area
+    cc_hits, ch_hits, low = [], [], []
+    for i, cr in caps.items():
+        if cr[3] > 0.85 * H + 1:
+            low.append(round(i / fpsf, 2))
+        for kind, r, name in gfx_by_f.get(i, []):
+            if kind in ('card', 'card-move') and rect_hit(r, cr):
+                cc_hits.append(round(i / fpsf, 2))
+    for i, items in gfx_by_f.items():
+        cards = [r for k, r, n in items if k == 'card']
+        hdrs = [r for k, r, n in items if k == 'header']
+        if any(rect_hit(a, b) for a in cards for b in hdrs):
+            ch_hits.append(round(i / fpsf, 2))
+    line(not cc_hits, 'captions never overlap a photo card (on a card the caption is its title tab)%s' % rng(cc_hits))
+    line(not ch_hits, 'no photo card over the header%s' % rng(ch_hits))
+    line(not low, 'captions above the bottom 15 %% (Instagram)%s' % rng(low))
+    for c in P.gfx_cards:
+        if c['kind'] == 'photo':
+            r = c['rect_n']
+            log('    [INFO] card %s: %s, %d%% wide (%dx%d)%s' % (os.path.basename(c['image']), c['place'],
+                round(100 * (r[2] - r[0]) / W), r[2] - r[0], r[3] - r[1],
+                ('; big over the real footage %s' % ', '.join('%.2f-%.2fs' % ab for ab in c['away'])) if c['away'] else ''))
+    hy = [c['text'] for c in P.caps if '-' in c['text']]
+    short = [c['text'] for c in P.caps if len(c['text'].split()) <= 2]
+    line(not hy and not short, 'captions: no hyphens, no one- or two-word lines left alone%s'
+         % ((': ' + str((hy + short)[:5])) if (hy or short) else ''))
+
+
+def export_v8_checks(P, final, outdir, stem):
+    """v8g: general check frames (no fixed times): every header once settled, every card start / middle / end, the
+    floor plan, the end card, plus one frame every 3 s - and a contact sheet."""
+    fpsf = float(P.fps)
+    paths = []
+
+    def shot(name, t):
+        p = os.path.join(outdir, '%s_%s.jpg' % (stem, name))
+        run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % max(0.0, t), '-i', final, '-frames:v', '1', '-q:v', '2', p])
+        paths.append((name, t, p))
+
+    t = 0.0
+    while t < P.total:
+        shot('v8g_t%05.2f' % t, t)
+        t += 3.0
+    for k, c in enumerate(P.gfx_cards):
+        nm = os.path.splitext(os.path.basename(c['image']))[0]
+        if c['kind'] == 'plan':
+            shot('v8g_plan_%s_%05.2f' % (nm, (c['t0'] + c['t1']) / 2), (c['t0'] + c['t1']) / 2)
+            continue
+        for j, s_ in enumerate(c.get('shows', [])):
+            a = s_['t0'] + (CARD_IN_F + 1) / fpsf
+            b = s_['t1'] - (CARD_OUT_F + 1) / fpsf
+            for lab, tt in (('start', a), ('mid', (a + b) / 2), ('end', b)):
+                if b > a:
+                    shot('v8g_card%d%s_%s_%s_%05.2f' % (k + 1, 'abc'[j % 3], nm, lab, tt), tt)
+    for k, h in enumerate(P.gfx_heads):
+        nm = re.sub(r'[^A-Z0-9]+', '_', h['headline'].upper()).strip('_')[:24]
+        shot('v8g_hdr%02d_%s' % (k + 1, nm), (h['t0'] if h['instant'] else h['t0'] + (HDR_IN_F + 2) / fpsf))
+    shot('v8g_end_card', P.total - 0.3)
+    if P.gfx_heads and P.gfx_heads[0]['instant']:
+        cov = os.path.join(outdir, '%s_cover.jpg' % stem)
+        run(['ffmpeg', '-v', 'error', '-y', '-ss', '0.02', '-i', final, '-frames:v', '1', '-q:v', '2', cov])
+        paths.append(('cover', 0, cov))
+    ims = [(n, Image.open(p).resize((270, 480))) for n, _, p in paths if n != 'cover']
+    if ims:
+        cols = 6
+        rows = (len(ims) + cols - 1) // cols
+        sheet = Image.new('RGB', (cols * 270, rows * 500), NAVY)
+        d = ImageDraw.Draw(sheet)
+        for i, (n, im) in enumerate(ims):
+            x, y = (i % cols) * 270, (i // cols) * 500
+            sheet.paste(im, (x, y))
+            d.text((x + 4, y + 482), n.replace('v8g_', '')[:34], font=font('sb', 13), fill=WARM)
+        sp = os.path.join(outdir, '%s_v8g_sheet.jpg' % stem)
+        sheet.save(sp, quality=88)
+        paths.append(('v8g sheet', 0, sp))
+    return paths
+
+
+def write_layout_report(P, stats, path):
+    """v8g: where every header / card / end-card element went and why (JSON)."""
+    hr = stats.get('hdr_read', [])
+    heads = []
+    for h in P.gfx_heads:
+        rr = [x for x in hr if x[1] == h['headline'] and h['t0'] <= x[0] < h['t1'] + 1e-6]
+        heads.append(dict(t0=round(h['t0'], 2), t1=round(h['t1'], 2), headline=h['headline'], mode=h.get('mode'),
+                          align=h.get('geom', {}).get('align'), em=h.get('hem'), icon=h.get('icon'),
+                          tip=h.get('tip'), rect=[round(v) for v in h['rect']], lines=1, flagged=bool(h.get('fail')),
+                          frames_measured=len(rr), worst_hidden_pct=round(100 * max([x[4] for x in rr], default=0), 1),
+                          frames_all_words_readable=sum(1 for x in rr if x[5])))
+    cards = []
+    for c in P.gfx_cards:
+        if c['kind'] == 'plan':
+            cards.append(dict(kind='plan', image=os.path.basename(c['image']), t0=round(c['t0'], 2),
+                              t1=round(c['t1'], 2), crop=c.get('crop_box'), rect=[round(v) for v in c['rect']]))
+            continue
+        cards.append(dict(kind='photo', image=os.path.basename(c['image']), t0=round(c['t0'], 2), t1=round(c['t1'], 2),
+                          place=c.get('place'), shows=[dict(kind=s_['kind'], t0=round(s_['t0'], 2),
+                                                             t1=round(s_['t1'], 2), rect=[round(v) for v in s_['rect']],
+                                                             width_pct=round(100 * (s_['rect'][2] - s_['rect'][0]) / W, 1),
+                                                             tab_cy=round(s_['cap'])) for s_ in c.get('shows', [])]))
+    rep = dict(version=VERSION, type=P.ctype, headers=heads, cards=cards,
+               end_card=dict(rects={k: [round(v) for v in r] for k, r in (getattr(P, 'card_rects', None) or {}).items()},
+                             face=[round(v) for v in P.end_face] if getattr(P, 'end_face', None) else None,
+                             scale=round(getattr(P, 'end_scale', 1.0), 3)),
+               log=getattr(P, 'gfx_log', []))
+    json.dump(rep, open(path, 'w'), indent=1)
+    return rep
+
+
+def _norm_tokens(words):
+    out = []
+    for w in words:
+        for t in re.split(r'[\s\-]+', w.lower()):
+            t = re.sub(r"[^a-z0-9'²]", '', t)
+            if not t:
+                continue
+            out.append(str(NUMW[t]) if t in NUMW else t)
+    return out
+
+
+def word_check(P, final, model_name):
+    """v8g: transcribe the FINAL reel and confirm every kept word of his speech is in it, in order."""
+    wav = os.path.join(os.path.dirname(final), '.final16.wav')
+    run(['ffmpeg', '-v', 'error', '-y', '-i', final, '-vn', '-ac', '1', '-ar', '16000', wav])
+    got = transcribe(wav, model_name)
+    os.remove(wav)
+    ref = _norm_tokens([w['w'] for w in P.ref_words])
+    hyp = _norm_tokens([w['w'] for w in got])
+    sm = difflib.SequenceMatcher(None, ref, hyp, autojunk=False)
+    found = [False] * len(ref)
+    for a, b, n in sm.get_matching_blocks():
+        for q in range(n):
+            found[a + q] = True
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():                 # near-misses ("innovated" ~ "renovated")
+        if tag == 'replace':
+            for q in range(i1, i2):
+                if any(difflib.SequenceMatcher(None, ref[q], hyp[j]).ratio() >= 0.75 for j in range(j1, j2)):
+                    found[q] = True
+    missing = [ref[q] for q in range(len(ref)) if not found[q]]
+    # v8g: a word the second transcription heard differently is still proven present when its whole sound is
+    # inside the kept pieces of the edit (no cut inside it)
+    fps_ = float(P.fps)
+    keep_iv = [(a / fps_, b / fps_) for a, b in P.tl.segs]
+    tok_src = []
+    for w in P.ref_words:
+        for _ in _norm_tokens([w['w']]):
+            tok_src.append(w)
+    kept_audio = [any(a - 1e-3 <= w.get('rs', w['s']) and w.get('re', w['e']) <= b + 1e-3 for a, b in keep_iv)
+                  for w in tok_src]
+    unheard = [(ref[q], round(tok_src[q]['s'], 2), kept_audio[q]) for q in range(len(ref)) if not found[q]]
+    return dict(unheard=unheard, all_kept=all(kept_audio), cut_inside=[ref[q] for q in range(len(ref))
+                                                                         if not kept_audio[q]],
+                ref_words=len(P.ref_words), ref_tokens=len(ref), found=sum(found), missing=missing,
+                final_transcript=' '.join(w['w'] for w in got))
+
+
+def _lapvar(img):
+    g = cv2.cvtColor(cv2.resize(img, (120, 150), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    return float(cv2.Laplacian(g, cv2.CV_64F).var())
+
+
+def v8h_extra_checks(P, final, stats, gfx_by_f, caps_f, tabs, luma, sharp_s, line, log):
+    """v8h final-render checklist lines: face sharpness vs the filmed frame, no flash, headers at the top, cards on
+    screen >= 2.0 s, captions (size, height, orphans, spelling), audio gaps silent, background real."""
+    fpsf = float(P.fps)
+    ck = P.checklist
+    # 1 sharp face: the same face crop in the filmed (upright) frame vs the final frame
+    cap_ = cv2.VideoCapture(P.upright_path)
+    ratios, soft_src, bad, rat_t = [], [], [], []
+    for t, fb, crop in sharp_s:
+        src_t = P.tl.o2s(t)
+        cap_.set(cv2.CAP_PROP_POS_MSEC, src_t * 1000.0)
+        ok, sf = cap_.read()
+        if not ok:
+            continue
+        Mb, _ = xforms(P, t)
+        Mi = cv2.invertAffineTransform(Mb)
+        pts = cv2.transform(np.float32([[[fb[0], fb[1]]], [[fb[2], fb[3]]]]), Mi)[:, 0]
+        sx0, sy0 = [int(max(0, v)) for v in pts[0]]
+        sx1, sy1 = int(min(sf.shape[1], pts[1][0])), int(min(sf.shape[0], pts[1][1]))
+        if sx1 - sx0 < 20 or sy1 - sy0 < 20:
+            continue
+        vs, vo = _lapvar(sf[sy0:sy1, sx0:sx1]), _lapvar(crop)
+        ratios.append(vo / max(vs, 1e-6))
+        rat_t.append(t)
+        soft_src.append(vs)
+        if vo / max(vs, 1e-6) < 0.45:
+            bad.append(round(t, 2))
+    cap_.release()
+    med_src = float(np.median(soft_src)) if soft_src else 0
+    line(not bad, 'FINAL render: his face as sharp as filmed in every 0.5 s frame (%d frames, sharpness kept %.0f-%.0f %%; '
+         'no zoom / whip blur, no shake)%s' % (len(ratios), 100 * min(ratios or [1]), 100 * max(ratios or [1]),
+                                              (': soft at ' + str(bad[:6])) if bad else ''))
+    src_blur = [round(t, 2) for (t, _, _), v in zip(sharp_s, soft_src) if v < 0.35 * med_src]
+    if src_blur:
+        log('    [INFO] filmed with motion blur (phone moving) at %s - in the original footage' % src_blur[:8])
+    ck['sharp'] = (not bad, '%d frames compared with the filmed frame, min %.0f %%' % (len(ratios), 100 * min(ratios or [1]))
+                   + ('; footage itself blurred at %s' % src_blur[:4] if src_blur else ''))
+    # 2 no flash: a jump up in brightness that falls back within 8 frames
+    L = np.array(luma)
+    keep_out = set()
+    for c in P.gfx_cards:
+        if c['kind'] == 'plan':
+            for tt in (c['t0'], c['t1']):
+                keep_out |= set(range(int(tt * fpsf) - 3, int(tt * fpsf) + 12))
+    keep_out |= set(range(int(P.card_t0 * fpsf) - 3, len(L)))
+    flashes = []
+    for i in range(1, len(L) - 1):
+        if i in keep_out:
+            continue
+        nxt = L[i + 1:i + 9]
+        if L[i] - L[i - 1] > 18 and len(nxt) and (nxt.min() < L[i] - 14):
+            flashes.append(round(i / fpsf, 2))
+    line(not flashes,
+         'FINAL render: no white / bright flash in any frame (brightness of all %d frames checked; only clean cuts%s)'
+         % (len(L), ' and 4-frame crossfades' if stats.get('tr_frames') else '') + ((': ' + str(flashes[:6])) if flashes else ''))
+    ck['flash'] = (not flashes, 'all %d frames; %d flashes' % (len(L), len(flashes)))
+    # 3 headers at the top
+    hd = [(t, r, n) for i_, items in gfx_by_f.items() for (k, r, n) in items if k == 'header' for t in [i_ / fpsf]]
+    low = [(round(t, 2), n) for t, r, n in hd if r[1] < IG_TOP * H - 1 or r[3] > 0.25 * H]
+    modes = sorted(set(h.get('mode') for h in P.gfx_heads))
+    full = all(h['headline'] == h.get('topic', h['headline']) for h in P.gfx_heads)
+    topics = sorted(set(h.get('topic', h['headline']) for h in P.gfx_heads))
+    dec_ = getattr(P, 'hdr_decisions', None)
+    plan_tp = ([tp for tp, onoff, _ in dec_ if onoff == 'ON'] if dec_ is not None else
+               [it.get('headline') for it in (P.gfx_plan or {}).get('items', []) if it['type'] in ('header', 'tip')]
+               if getattr(P, 'gfx_on', False) else [])          # v8i: a plan item whose words are not in this clip
+    shown = {h.get('topic', h['headline']) for h in P.gfx_heads if not h.get('hidden')}
+    missing = [x for x in plan_tp if x not in shown]
+    last = max(P.gfx_heads, key=lambda h: h['t1']) if P.gfx_heads else None
+    last_tp = None
+    if dec_:
+        last_tp = dec_[-1]
+    to_end = (last is not None and last['t1'] >= P.speech_end - 0.1) or (last_tp is not None and last_tp[1] == 'OFF') \
+        or not P.gfx_heads
+    small = [h['headline'] for h in P.gfx_heads if getattr(P, 'headers_mode', 'auto') == 'auto' and
+             (h['hem'] < HDR_AUTO_MIN or h.get('mode') != 'above')]
+    low += [(0, 'auto header smaller than 80 px or not above his head: %s' % x) for x in small]
+    line(not low and full and not missing and to_end and 'chest' not in modes,
+         'FINAL render: every header at the top (8-25 %% of the height, never under his chin), one line, complete '
+         '(%d topics, none shortened), each topic shown, the last up to the end card%s' % (
+             len(topics), ('; ' + str(low[:4] + missing)) if low or missing else ''))
+    rd_ = stats.get('hdr_read', [])
+    for tp, onoff, why in (dec_ or []):
+        log('    [INFO] header "%s": %s - %s' % (tp, onoff, why))
+    # v8i hook: visible on frame 0 (cover), face sharp there
+    f0 = [x for x in gfx_by_f.get(0, []) if x[0] in ('title',)]
+    hook0 = bool(f0) or bool(getattr(P, 'hb', None) and getattr(P, 'hook_cover', False)) or \
+        bool(getattr(P, 'hookbox', None) and P.hook_on)
+    ti = getattr(P, 'title', None)
+    t_face = [round(i_ / fpsf, 2) for i_, items in gfx_by_f.items() for (k, r, n) in items if k == 'title'
+              and face_any(P, i_ / fpsf) is not None and rect_hit(r, face_any(P, i_ / fpsf))]
+    t_zone = [] if ti is None else [z for z, bad_ in (('right 12 %', ti['rect'][2] > IG_RIGHT * W + 1 and
+                                                       ti['rect'][3] > 0.45 * H and ti['rect'][1] < 0.85 * H),
+                                                      ('top 8 %', ti['rect'][1] < IG_TOP * H),
+                                                      ('bottom 15 %', ti['rect'][3] > IG_BOTTOM * H)) if bad_]
+    s0 = [r_ for t_, r_ in zip(rat_t, ratios) if t_ < 0.01]
+    okh = hook0 and not t_face and not t_zone and (not s0 or s0[0] >= 0.45)
+    line(okh, 'FINAL render: hook on frame 0 (Instagram cover) - %s; face sharp on frame 0%s' % (
+        ('cover title "%s" %d px %s' % (ti['text'], ti['em'], 'above his head' if ti['where'] == 'top' else
+                                        'under his chin')) if ti else ('text behind his head "%s"' % P.hb['text']
+                                                                       if getattr(P, 'hb', None) else 'hook box'),
+        ('; ' + str(t_face[:3] + t_zone)) if t_face or t_zone else ''))
+    ck['hook'] = (okh, ('title "%s" %d px, 0-%.1f s' % (ti['text'], ti['em'], TITLE_T1)) if ti else
+                  ('"%s" behind his head from frame 0' % P.hb['text'] if getattr(P, 'hb', None) else 'hook box'))
+    ck['headers'] = (not low and full and not missing and to_end and all(x[5] for x in rd_),
+                     '%d topics, %d-%d px, %d settled frames all words readable' % (
+                         len(topics), min([h['hem'] for h in P.gfx_heads] or [0]),
+                         max([h['hem'] for h in P.gfx_heads] or [0]), len(rd_)))
+    # 4 cards on screen >= 2.0 s
+    runs = {}
+    for i_ in sorted(gfx_by_f):
+        for k, r, n in gfx_by_f[i_]:
+            if k in ('card', 'card-move'):
+                rr = runs.setdefault(n, [])
+                if rr and i_ - rr[-1][1] <= 2:
+                    rr[-1][1] = i_
+                elif not rr or rr[-1][1] != i_:
+                    rr.append([i_, i_])
+    short = [(n, round((b - a + 1) / fpsf, 2)) for n, rr in runs.items() for a, b in rr if (b - a + 1) / fpsf < CARD_MIN_ON - 0.02]
+    planned = [os.path.basename(c['image']) for c in P.gfx_cards if c['kind'] == 'photo']
+    absent = [n for n in planned if n not in runs]
+    line(not short and not absent, 'FINAL render: every photo card on screen >= 2.0 s each time (%s)%s' % (
+        ', '.join('%s %s' % (n, '/'.join('%.1fs' % ((b - a + 1) / fpsf) for a, b in rr)) for n, rr in runs.items()) or 'no photos',
+        ('; ' + str(short + absent)) if short or absent else ''))
+    ck['cards_time'] = (not short and not absent, ', '.join('%s %s' % (n, '/'.join('%.1fs' % ((b - a + 1) / fpsf) for a, b in rr))
+                                                             for n, rr in runs.items()) or 'no photos in this reel')
+    # 5 captions
+    ems = [c['em'] for c in P.caps]
+    tab_ems = [c2['em'] for c in P.caps for v in (c.get('_strip') or {}).values() for c2 in v]
+    cys = [((r[1] + r[3]) / 2.0) / H for i_, r in caps_f.items() if i_ not in tabs]
+    orph = [c['text'] for c in P.caps if sum(cap_dw(P, q) for q in c['words']) <= 2 and not c.get('alone_ok')]
+    txt = ' '.join(c['text'] for c in P.caps)
+    bad_sp = [w for w in re.findall(r"[A-Za-z']+", txt) if w.lower() in UMESH - {'umesh'} or w.lower() == 'reality']
+    hyph = [w for w in txt.split() if '-' in w]
+    okc = (min(ems + tab_ems or [60]) >= 60 and (not cys or (min(cys) >= 0.74 - 1e-3 and max(cys) <= 0.80 + 1e-3))
+           and not orph and not bad_sp and not hyph)
+    line(okc, 'FINAL render: captions %d-%d px (tab %s px), centre %.1f-%.1f %% of the height (74-80 %%) or on the card '
+         'tab, no orphan (1-2 word) phrase, no hyphen, names spelled right%s' % (
+             min(ems or [0]), max(ems or [0]), ('%d-%d' % (min(tab_ems), max(tab_ems))) if tab_ems else '-',
+             100 * min(cys or [0]), 100 * max(cys or [0]),
+             ('; orphans %s spelling %s hyphens %s' % (orph[:4], bad_sp[:4], hyph[:4])) if not okc else ''))
+    ck['captions'] = (okc, '%d phrases, %d-%d px, centre %.1f-%.1f %%; orphans %d; "North Realty" / "Umesh" checked' % (
+        len(P.caps), min(ems or [0]), max(ems or [0]), 100 * min(cys or [0]), 100 * max(cys or [0]), len(orph)))
+    # 6 audio: gaps between words silent, end card silent
+    wav = os.path.join(os.path.dirname(final), '.final_gap.wav')
+    run(['ffmpeg', '-v', 'error', '-y', '-i', final, '-vn', '-ac', '1', '-ar', '16000', wav])
+    env = audio_env(wav)
+    os.remove(wav)
+    sp_env = env[:int(P.card_t0 * 100)]
+    floor_ = float(np.percentile(sp_env, 10)) if len(sp_env) else -99      # the pauses between his words
+    sp50 = float(np.median(sp_env)) if len(sp_env) else -20
+    endseg = env[int((P.card_t0 + 0.3) * 100):int((P.total - 0.1) * 100)]
+    end_lv = float(np.max(endseg)) if len(endseg) else -99
+    oka = floor_ < -45 and sp50 - floor_ >= 25 and end_lv < -50
+    nsfx = len(getattr(P, 'sfx_plan', []) or []) if P.opt.sfx else 0
+    line(oka, 'FINAL render: audio = his voice + %d short sound effects (no music), background noise removed; the '
+         'pauses go silent (quietest 10 %% at %.0f dBFS, %.0f dB under his voice), end card silent (max %.0f dBFS)'
+         % (nsfx, floor_, sp50 - floor_, end_lv))
+    gap95 = floor_
+    ck['audio_gaps'] = (oka, 'pauses at %.0f dBFS (%.0f dB under the voice), end card max %.0f dBFS, %d SFX, no music'
+                        % (floor_, sp50 - floor_, end_lv, nsfx))
+    # 7 real background
+    rb = (not P.opt.bg_pop) and all(t_[1] == 'xfade' for t_ in stats.get('tr_frames', []))
+    line(rb, 'FINAL render: real background as filmed - never blurred, no cut-out (background pop off, no blur '
+         'transitions); end card on the real last frame, darkened')
+    ck['background'] = (rb, 'bg pop off, no blur transitions, end card darkened not blurred')
+
+
+def verify_final(P, final, stats, outdir, stem, line, log):
+    """v8g: check the FINAL render frame by frame - one frame every 0.5 s, every frame with a photo card / tab /
+    pointer, every frame around a header change, and the end card. His face is detected again on the rendered
+    pixels; the overlays are the exact rectangles drawn in those frames."""
+    fpsf = float(P.fps)
+    P.checklist = {}
+    nfr = int(round(P.total * fpsf))
+    gfx_by_f = {}
+    for t, kind, r, name in stats['gfx']:
+        gfx_by_f.setdefault(int(round(t * fpsf)), []).append((kind, r, name))
+    caps_f = {}
+    tabs = {int(round(t * fpsf)) for t, r in stats.get('tab_draw', [])}
+    for t, r in stats.get('cap_draw', []):
+        caps_f[int(round(t * fpsf))] = r
+    hdr_f = {}
+    for x in stats.get('hdr_read', []):
+        hdr_f.setdefault(int(round(x[0] * fpsf)), []).append(x)
+    want = set(range(0, nfr, max(1, int(round(0.5 * fpsf)))))
+    want |= {i for i, items in gfx_by_f.items() if any(k in ('card', 'card-move', 'pointer') for k, _, _ in items)}
+    want |= tabs
+    for h in P.gfx_heads:
+        f0, f1 = int(round(h['t0'] * fpsf)), int(round(h['t1'] * fpsf))
+        want |= set(range(max(0, f0 - 4), f0 + HDR_IN_F + 5)) | set(range(max(0, f1 - 2), f1 + HDR_OUT_F + 3))
+    end0 = int(round(P.card_t0 * fpsf))
+    want |= set(range(end0, nfr, max(1, int(round(0.25 * fpsf)))))
+    want = sorted(i for i in want if 0 <= i < nfr)
+    det = FaceDet((540, 960))
+    rd = FrameReader(final, (540, 960))
+    fails = dict(card_face=[], card_zone=[], card_width=[], tab_face=[], tab_edge=[], cap_face=[], cap_zone=[],
+                 hdr_read=[], hdr_top=[], hdr_face=[], pointer_face=[], end=[])
+    widths, n_card, n_hdr, sheet = [], 0, 0, []
+    wset = set(want)
+    i = 0
+    luma = []
+    sharp_s = []                                                     # (t, face crop of the final frame)
+    while True:
+        fr = rd.read()
+        if fr is None:
+            break
+        luma.append(float(cv2.cvtColor(fr[::8, ::8], cv2.COLOR_BGR2GRAY).mean()))
+        if i not in wset:
+            i += 1
+            continue
+        t = i / fpsf
+        f = det.detect(fr)
+        if f is not None and i < end0 and plan_at(P, t) is None and i % max(1, int(round(0.5 * fpsf))) == 0:
+            x0_, y0_ = int(max(0, f['x'] / 2)), int(max(0, f['y'] / 2))
+            x1_, y1_ = int(min(540, (f['x'] + f['w']) / 2)), int(min(960, (f['y'] + f['h']) / 2))
+            if x1_ - x0_ > 20 and y1_ - y0_ > 20:
+                sharp_s.append((t, (f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h']), fr[y0_:y1_, x0_:x1_].copy()))
+        face = (f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h']) if f else None
+        if face is None and i < end0 and plan_at(P, t) is None:
+            face = face_any(P, t)               # missed on the graded frame: the tracked face, only if one was seen
+        items = gfx_by_f.get(i, [])
+        for kind, r, name in items:
+            if kind in ('card', 'card-move'):
+                n_card += 1
+                if face is not None and rect_hit(_grow(r, 0.04 * H - 2), face):
+                    fails['card_face'].append((round(t, 2), name))
+                if r[3] > IG_BOTTOM * H + 1 or (r[2] > IG_RIGHT * W + 1 and r[3] > 0.45 * H and r[1] < 0.85 * H):
+                    fails['card_zone'].append((round(t, 2), name, [round(v) for v in r]))
+                if kind == 'card':
+                    wp = 100.0 * (r[2] - r[0]) / W
+                    widths.append(wp)
+                    P.card_widths = widths
+                    if not (CARD_WMIN * 100 - 0.5 <= wp <= CARD_WMAX * 100 + 0.5):
+                        fails['card_width'].append((round(t, 2), name, round(wp, 1)))
+            elif kind == 'pointer':
+                if face is not None and rect_hit(r, face):
+                    fails['pointer_face'].append(round(t, 2))
+            elif kind == 'header':
+                n_hdr += 1
+                if r[1] < IG_TOP * H:
+                    fails['hdr_top'].append((round(t, 2), name))
+        for x in hdr_f.get(i, []):
+            if not x[5]:
+                fails['hdr_read'].append((round(t, 2), x[1], round(100 * x[4])))
+            if x[2] == 'chest' and face is not None:
+                hh = next((h for h in P.gfx_heads if h['headline'] == x[1] and h['t0'] <= t < h['t1'] + 0.2), None)
+                if hh is not None and rect_hit(hh['rect'], face):
+                    fails['hdr_face'].append((round(t, 2), x[1]))
+        cr = caps_f.get(i)
+        if cr is not None:
+            if i in tabs:
+                if face is not None and rect_hit(_grow(cr, 0.04 * H - 2), face):
+                    fails['tab_face'].append(round(t, 2))
+                cards_here = [r for k, r, _ in items if k == 'card']
+                if cards_here and not any(r[1] - (cr[3] - cr[1]) <= cr[1] <= r[1] + 2 and cr[3] >= r[1]
+                                          for r in cards_here):
+                    fails['tab_edge'].append(round(t, 2))
+            elif face is not None and rect_hit(cr, face):
+                fails['cap_face'].append(round(t, 2))
+            if cr[3] > IG_BOTTOM * H + 1 or (cr[2] > IG_RIGHT * W + 1 and cr[3] > 0.45 * H):
+                fails['cap_zone'].append(round(t, 2))
+        if i % max(1, int(round(0.5 * fpsf))) == 0:
+            sheet.append((t, fr))
+        i += 1
+    rd.close()
+    v8h_extra_checks(P, final, stats, gfx_by_f, caps_f, tabs, luma, sharp_s, line, log)
+    rc = getattr(P, 'card_rects', {}) or {}
+    ef = getattr(P, 'end_face', None)
+    for k, r in rc.items():
+        if k in ('bar', 'brand', 'tagline', 'headshot') and r[2] > IG_RIGHT * W + 1:
+            fails['end'].append('%s right edge %d > 88 %%' % (k, r[2]))
+        if r[3] > IG_BOTTOM * H + 1:
+            fails['end'].append('%s below the 85 %% line' % k)
+        if ef is not None and k in ('brand', 'tagline') and r[1] < ef[3]:
+            fails['end'].append('%s top %d above his chin %d' % (k, r[1], ef[3]))
+    line(not fails['card_face'] and not fails['card_zone'],
+         'FINAL render: %d card frames (moving + in place) - never within 4 %% of his face, bottom on / above the 85 %% '
+         'line, clear of the right 12 %%%s' % (n_card, (': ' + str((fails['card_face'] + fails['card_zone'])[:5]))
+                                               if fails['card_face'] or fails['card_zone'] else ''))
+    has_ph = any(c['kind'] == 'photo' for c in P.gfx_cards) if P.gfx_on else False
+    line((widths or not has_ph) and not fails['card_width'], 'FINAL render: cards in place %.1f-%.1f %% of the frame width '
+         '(75-80 %%, 3D tilt included)%s' % (min(widths or [0]), max(widths or [0]),
+                                            (': ' + str(fails['card_width'][:5])) if fails['card_width'] else ''))
+    line(not fails['tab_face'] and not fails['tab_edge'], 'FINAL render: the caption tab sits on the card\'s top '
+         'edge in every card frame and keeps 4 %% from his face%s' % (
+             (': ' + str((fails['tab_face'] + fails['tab_edge'])[:5])) if fails['tab_face'] or fails['tab_edge'] else ''))
+    nh = len(stats.get('hdr_read', []))
+    line(not fails['hdr_read'] and not fails['hdr_top'] and not fails['hdr_face'],
+         'FINAL render: every header on one line, every word readable in all %d settled header frames (<= 10 %% of the '
+         'letters behind his head, measured on the real mask), top below 8 %%%s' % (
+             nh, (': ' + str((fails['hdr_read'] + fails['hdr_top'] + fails['hdr_face'])[:6]))
+             if fails['hdr_read'] or fails['hdr_top'] or fails['hdr_face'] else ''))
+    line(not fails['cap_face'] and not fails['cap_zone'] and not fails['pointer_face'],
+         'FINAL render: captions / pointer never on his face, captions clear of the right 12 %% and the bottom 15 %%%s'
+         % ((': ' + str((fails['cap_face'] + fails['cap_zone'] + fails['pointer_face'])[:6]))
+            if fails['cap_face'] or fails['cap_zone'] or fails['pointer_face'] else ''))
+    line(not fails['end'], 'FINAL render: end card - name / phone bar ends at %d px (<= %d, right 12 %% clear), logo '
+         'and tagline below his face%s' % (rc.get('bar', (0, 0, 0, 0))[2], IG_RIGHT * W,
+                                           (': ' + '; '.join(fails['end'])) if fails['end'] else ''))
+    log('    [INFO] final render checked: %d frames (every 0.5 s, every card / tab / pointer frame, every header change, '
+        'end card)' % len(want))
+    cols, rows_ = 8, 5                                                     # contact sheets, one frame every 0.5 s
+    sp = []
+    for k0 in range(0, len(sheet), cols * rows_):
+        part = sheet[k0:k0 + cols * rows_]
+        im = Image.new('RGB', (cols * 180, ((len(part) + cols - 1) // cols) * 340), NAVY)
+        d = ImageDraw.Draw(im)
+        for q, (t, fr) in enumerate(part):
+            x, y = (q % cols) * 180, (q // cols) * 340
+            im.paste(Image.fromarray(cv2.cvtColor(cv2.resize(fr, (180, 320), interpolation=cv2.INTER_AREA),
+                                                  cv2.COLOR_BGR2RGB)), (x, y))
+            d.text((x + 4, y + 322), '%.1fs' % t, font=font('sb', 14), fill=WARM)
+        p = os.path.join(outdir, '%s_check_%02d.jpg' % (stem, k0 // (cols * rows_) + 1))
+        im.save(p, quality=86)
+        sp.append(p)
+    return fails, sp
+
+
 # ------------------------------------------------------------------ render
 def iter_out(P, upright):
     rd = FrameReader(upright)
@@ -4092,13 +7217,26 @@ def hook_prepass(P, upright):
 def render(P, upright, out_video, stats):
     lut, vig = P.grade
     fpsf = float(P.fps)
-    enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', '%dx%d' % (W, H),
-                            '-r', str(P.fps), '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',
-                            '-maxrate', '20M', '-bufsize', '40M',                # v7: grain would push ~45 Mbps
-                            '-profile:v', 'high', '-pix_fmt', 'yuv420p', out_video], stdin=subprocess.PIPE)
+    pvw = getattr(P, 'preview', None)
+    if pvw is not None:                                                   # v8g: 540p preview of the asked seconds
+        enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s',
+                                '%dx%d' % (W, H), '-r', str(P.fps), '-i', '-', '-vf', 'scale=540:960:flags=area',
+                                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+                                out_video], stdin=subprocess.PIPE)
+        os.makedirs(P.preview_dir, exist_ok=True)
+    else:
+        enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s',
+                                '%dx%d' % (W, H), '-r', str(P.fps), '-i', '-', '-c:v', 'libx264', '-preset', 'medium',
+                                '-b:v', '11M', '-maxrate', '12M', '-bufsize', '24M',          # v8d: ~11 Mbps
+                                '-profile:v', 'high', '-pix_fmt', 'yuv420p', out_video], stdin=subprocess.PIPE)
+
+    def _pv_save(img_, t_):
+        if pvw is not None and int(round(t_ * fpsf)) % 6 == 0:
+            cv2.imwrite(os.path.join(P.preview_dir, 't%06.2f.jpg' % t_), cv2.resize(img_, (540, 960),
+                        interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 88])
     bl = Blitter()
     P.blitter = bl
-    need_seg = P.opt.bg_pop or P.hb is not None or any(g.get('photo') for g in P.visuals)
+    need_seg = P.opt.bg_pop or P.hb is not None or any(g.get('photo') for g in P.visuals) or getattr(P, 'gfx_on', False)
     seg = Segmenter() if need_seg else None
     if seg is not None and not seg.ok:
         log('    (segmentation unavailable: %s - background pop / text-behind / photo layout off)' % seg.err)
@@ -4112,6 +7250,7 @@ def render(P, upright, out_video, stats):
         gy = np.arange(grad.shape[0], dtype=np.float32)
         grad[:, 0, 0] = 0.42 * np.clip(1 - gy / grad.shape[0], 0, 1) ** 1.2
     hook_flick = []
+    blank = None
     bseg, prev_br = None, None
     if P.broll:                                                           # v6: Umesh bubble over the B-roll
         bseg = Segmenter()
@@ -4121,6 +7260,12 @@ def render(P, upright, out_video, stats):
         load_broll_frames(P)
     for out_i, src_i, fr in iter_out(P, upright):
         t = out_i / fpsf
+        if pvw is not None and not any(a - 2.0 / fpsf <= t < b for a, b in pvw):
+            stats['frames'] += 1                                         # v8g preview: not asked - skipped
+            if seg is not None:
+                seg.reset()
+            prev_src = None
+            continue
         br = broll_at(P, t)
         if br is not None:
             if br is not prev_br and bseg is not None:
@@ -4146,15 +7291,20 @@ def render(P, upright, out_video, stats):
             prev_src = None
             continue
         prev_br = None
+        if P.only is not None and not any(abs(t - x) < 0.6 / fpsf for x in P.only):
+            if blank is None:
+                blank = np.zeros((H, W, 3), np.uint8)
+            enc.stdin.write(blank.tobytes())                              # v8d preview: only the frames asked for
+            stats['frames'] += 1
+            continue
         z = zone_at(P, t)
         Mb, Mp = xforms(P, t)
         img = grade(warp(fr, Mb), lut, vig)
-        if getattr(P, 'kh_on', False) and 1 <= out_i < KH_F:           # v7 kinetic hook: zoom motion blur
-            img = zoom_blur(img, z['anchor'][0], z['anchor'][1], kh_zoom(out_i - 1) / kh_zoom(out_i))
+        pass                                                             # v8h: kinetic hook zoom WITHOUT motion blur
         photo = photo_at(P, t)
         hb_on = hb is not None and P.hook_t0 <= t < P.hook_t1
         m = None
-        if seg is not None and (P.opt.bg_pop or hb_on or Mp is not None):
+        if seg is not None and (P.opt.bg_pop or hb_on or Mp is not None or getattr(P, 'gfx_on', False)):
             if prev_src is not None and (src_i != prev_src + 1 or z is not prev_z or photo is not prev_photo):
                 seg.reset()
             n0 = len(seg.flick)
@@ -4202,27 +7352,44 @@ def render(P, upright, out_video, stats):
             if out_i == 0:
                 stats['cover'] = a
             bl.blit(img, P.hookbox['sprite'], P.hookbox['rect'][0], P.hookbox['rect'][1], a, 'hook')
+        P.clean_last = img.copy()
+        P.cur_mask = m if getattr(P, 'gfx_on', False) else None          # v8f: header behind his head
+        if getattr(P, 'gfx_on', False):                                 # v8b: split frame under a photo card
+            img = gfx_frame(P, img, t)
         img = apply_transition(P, img, out_i, stats)                     # v7 (picture only, not the text)
+        if getattr(P, 'gfx_on', False):                                 # v8: plan, header, photo card
+            gfx_draw(P, img, t, out_i, bl, stats)
         draw_visuals(P, img, t, bl, stats)
         big = draw_bigword(P, img, t, bl)
         if not big:
-            draw_caption(P, img, t, bl, stats)
+            gfx_caption(P, img, t, bl, stats)
         img = apply_shake(P, img, out_i, stats)
         img = add_grain(P, img, out_i)
         draw_progress(P, img, t)
         enc.stdin.write(img.tobytes())
+        _pv_save(img, t)
         last = img
         stats['frames'] += 1
     P.card_t0_real = stats['frames'] / fpsf
     # end card
-    clean_last = last
+    fes = [face_out(P, max(0.0, P.speech_end - 0.02 - q / fpsf), raw=True) for q in range(int(0.4 * fpsf))]
+    fes = [f for f in fes if f]
+    P.end_face = tuple(float(v) for v in np.median(np.array(fes), axis=0)) if fes else None   # v8g: robust
+    P.end_face_bottom = P.end_face[3] if fes else None                    # the end card goes below his chin
+    clean_last = getattr(P, 'clean_last', None)
+    clean_last = last if clean_last is None else clean_last      # v8c: the real frame, no captions / graphics
     bg, layers, rects = make_end_card(P, clean_last, P.headshot)
     nend = int(round(END_DUR * fpsf))
     P.card_layers = (bg, layers, rects)
     for k in range(nend):
         u = k / fpsf
+        if pvw is not None and not any(a <= P.card_t0_real + u < b for a, b in pvw):
+            continue
         frc = end_card_frame(P, u, clean_last, bg, layers, bl, animate=P.opt.end_anim)
         enc.stdin.write(frc.tobytes())
+        _pv_save(frc, P.card_t0_real + u)
+        if k == nend - 1:
+            P.end_frame = frc
     enc.stdin.close()
     enc.wait()
     P.card_rects = rects
@@ -4258,13 +7425,13 @@ def write_wav(path, x):
         w.writeframes(pcm.tobytes())
 
 
-def sfx_whoosh(dur=0.25, seed=7):
-    """filtered noise sweep (state-variable band-pass, 350 Hz -> 3.2 kHz) with a soft swell and L->R pan."""
+def sfx_whoosh(dur=0.25, seed=7, lo=350.0, hi=3200.0):
+    """filtered noise sweep (state-variable band-pass, lo -> hi Hz) with a soft swell and L->R pan."""
     rng = np.random.default_rng(seed)
     n = int(SR * dur)
     x = rng.standard_normal(n).astype(np.float64)
     u = np.arange(n) / float(n)
-    fc = 350.0 * (3200.0 / 350.0) ** u
+    fc = lo * (hi / lo) ** u
     f = 2 * np.sin(np.pi * fc / SR)
     q = 1 / 1.4
     low = band = 0.0
@@ -4312,6 +7479,114 @@ def sfx_hit(dur=0.42):
     return np.stack([y, y], 1)
 
 
+def _st(y):
+    y = y / (np.abs(y).max() + 1e-9)
+    return np.stack([y, y], 1)
+
+
+def sfx_click(dur=0.06):
+    """v8i: soft mouse click - two short filtered transients (press + release)."""
+    n = int(SR * dur)
+    t = np.arange(n) / float(SR)
+    rng = np.random.default_rng(5)
+    y = np.zeros(n)
+    for t0, a in ((0.0, 1.0), (0.032, 0.55)):
+        k = (t - t0)
+        m = k >= 0
+        y[m] += a * (np.sin(2 * np.pi * 2600 * k[m]) * 0.6 + rng.standard_normal(m.sum()) * 0.4) * np.exp(-k[m] / 0.0035)
+    return _st(y)
+
+
+def sfx_phone(dur=0.32):
+    """v8i: short phone tap / ring - two quick dual-tone blips (1.2 + 1.6 kHz)."""
+    n = int(SR * dur)
+    t = np.arange(n) / float(SR)
+    y = np.zeros(n)
+    for t0 in (0.0, 0.14):
+        k = t - t0
+        m = (k >= 0) & (k < 0.11)
+        env = np.clip(k[m] / 0.004, 0, 1) * np.exp(-k[m] / 0.05)
+        y[m] += (np.sin(2 * np.pi * 1209 * k[m]) + np.sin(2 * np.pi * 1633 * k[m])) * env
+    return _st(y)
+
+
+def sfx_ding(dur=0.45):
+    """v8i: soft ding for a tip badge - bell partials with a quick attack and a short ring."""
+    n = int(SR * dur)
+    t = np.arange(n) / float(SR)
+    y = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, a, d in
+            ((1318.5, 1.0, 0.16), (2637.0, 0.35, 0.08), (3950.0, 0.12, 0.05)))
+    return _st(y * np.clip(t / 0.003, 0, 1))
+
+
+def sfx_ching(dur=0.55):
+    """v8i: light cash-register 'ching' - inharmonic metallic partials + a tiny bright noise burst."""
+    n = int(SR * dur)
+    t = np.arange(n) / float(SR)
+    y = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, a, d in
+            ((2093.0, 1.0, 0.20), (3322.0, 0.6, 0.14), (4699.0, 0.4, 0.10), (6272.0, 0.2, 0.06)))
+    rng = np.random.default_rng(9)
+    y = y + rng.standard_normal(n) * np.exp(-t / 0.006) * 0.5
+    return _st(y * np.clip(t / 0.002, 0, 1))
+
+
+def sfx_riser(dur=0.8):
+    """v8i: soft riser for the hook - a rising filtered-noise sweep with a gentle tone glide, fading in."""
+    w = sfx_whoosh(dur=dur, seed=21, lo=200.0, hi=2600.0)[:, 0]
+    n = len(w)
+    t = np.arange(n) / float(SR)
+    tone = np.sin(2 * np.pi * np.cumsum(220 + 440 * (t / t[-1]) ** 2) / SR) * 0.25
+    y = (w + tone) * (t / t[-1]) ** 1.5
+    return _st(y)
+
+
+SFX_WORDS = (                                     # v8i: (word stems / phrase, sound, priority) - from his words
+    (('click',), 'click', 1),
+    (('call',), 'phone', 1),
+    (('price', 'pricing', 'priced', 'overpriced', 'offers', 'offer'), 'ching', 2),
+)
+SFX_MIN_GAP, SFX_MAX = 1.0, 10
+
+
+def plan_sfx(P):
+    """v8i sound design: short self-made sounds on his words and on the graphics, ~5-10 per reel, never two within
+    1 s, each on the beat of its word / graphic. Returns [(t, kind, why, priority)]."""
+    fpsf = float(P.fps)
+    cand = []
+    if getattr(P, 'hb', None) or getattr(P, 'title', None) or getattr(P, 'hookbox', None):
+        cand.append((0.0, 'riser', 'hook', 0))
+    for h in P.gfx_heads:
+        if h.get('tip') and h.get('part', 1) == 1:
+            cand.append((h['t0'] + (0 if h['instant'] else 2 / fpsf), 'ding', 'tip %d badge "%s"'
+                         % (h['tip'][0], h['headline']), 0))
+    for b in P.bigwords:
+        cand.append((b['t0'] + 0.02, 'pop', 'big word "%s"' % b['text'], 0))
+    for g in P.visuals:                                     # spoken icon chips pop in
+        cand.append((g['t0'] + 0.02, 'pop', 'icon "%s"' % ' + '.join(c['label'] for c in g['chips']), 1))
+    for c in P.gfx_cards:
+        if c['kind'] == 'plan':
+            cand.append((c['t0'] - 0.10, 'whoosh', 'floor plan in', 1))
+        elif c.get('shows'):
+            cand.append((c['shows'][0]['t0'] - 0.05, 'whoosh', 'card in "%s"' % os.path.basename(c['image']), 1))
+    for w in P.words:
+        cw = core(w['w'])
+        for keys, kind, pr in SFX_WORDS:
+            if any(cw == k or (k != 'call' and cw.startswith(k)) for k in keys):
+                cand.append((w['so'] + 0.02, kind, 'word "%s"' % w['w'].strip(',.?!'), pr))
+                break
+    cand.sort(key=lambda x: (x[3], x[0]))
+    out = []
+    for c in cand:
+        if c[0] < 0 or c[0] > P.speech_end:
+            continue
+        if any(abs(c[0] - o[0]) < SFX_MIN_GAP for o in out):
+            continue
+        if len(out) >= SFX_MAX:
+            break
+        out.append(c)
+    return sorted(out)
+
+
 def rms_db(x):
     return 20 * np.log10(np.sqrt(np.mean(np.square(x))) + 1e-9)
 
@@ -4331,6 +7606,11 @@ def build_audio(P, wav48, out_wav, work, stats):
     cut = os.path.join(work, 'cut.wav')
     run(['ffmpeg', '-v', 'error', '-y', '-i', wav48, '-filter_complex_script', fcs, '-map', '[cat]',
          '-c:a', 'pcm_s16le', '-ar', str(SR), '-ac', '2', cut])
+    if getattr(P, 'denoise', None):                        # v8i: gate the voice alone, then add the sounds
+        cutg = os.path.join(work, 'cut_gated.wav')
+        run(['ffmpeg', '-v', 'error', '-y', '-i', cut, '-af', VOICE_GATE, '-c:a', 'pcm_s16le', '-ar', str(SR),
+             '-ac', '2', cutg])
+        cut = cutg
     voice = read_wav_f32(cut)
     n_total = int(round(P.total * SR))
     mix = np.zeros((n_total, 2), np.float32)
@@ -4346,29 +7626,12 @@ def build_audio(P, wav48, out_wav, work, stats):
     for w in P.words:
         in_word[int(w['so'] * SR):int(w['eo'] * SR)] = True
     events = []
-    if P.opt.sfx:
-        wh, pop = sfx_whoosh(), sfx_pop()
-        if P.hook_on:
-            events.append(('whoosh', P.hook_t0 - 0.12, wh, 'hook'))
-        for b in P.bigwords:
-            events.append(('whoosh', b['t0'] - 0.18, wh, 'big word "%s"' % b['text']))
-        trs = getattr(P, 'transitions', [])
-        for tr in trs:                                  # v7: every transition has its whoosh
-            events.append(('whoosh', tr['t'] - 0.12, wh, 'transition %s (%s)' % (tr['type'], tr['why'])))
-        if getattr(P, 'impacts', []):
-            hit = sfx_hit()
-            for im in P.impacts:
-                events.append(('hit', im['t'] - 0.01, hit, 'impact %s' % im['why']))
-        for g in P.visuals:
-            if g.get('photo'):
-                events.append(('pop', g['t0'] + 0.02, pop, 'photo "%s"' % g['chips'][0]['label']))
-            else:                                       # whoosh on IN, soft pop when the label lands
-                if not any(abs(g['t0'] - tr['t']) < 0.35 for tr in trs):
-                    events.append(('whoosh', g['t0'] - 0.08, wh, 'visual IN "%s"' % g['chips'][0]['label']))
-                events.append(('pop', g['t0'] + LABEL_F / fpsf - 0.02, pop, 'label "%s"' % g['chips'][0]['label']))
-        for b in (getattr(P, 'broll', []) if not trs else []):   # v6: whoosh on every cut to the home
-            events.append(('whoosh', b['t0'] - 0.08, wh, 'B-roll %s "%s"' % (b['label'], b['word'])))
-        events.append(('whoosh', P.card_t0 - 0.15, wh, 'end card'))
+    if P.opt.sfx:                                           # v8i: word-triggered sound design
+        bank = dict(click=sfx_click(), phone=sfx_phone(), ding=sfx_ding(), ching=sfx_ching(), pop=sfx_pop(),
+                    whoosh=sfx_whoosh(dur=0.30, seed=11, lo=180.0, hi=1800.0), riser=sfx_riser())
+        P.sfx_plan = plan_sfx(P)
+        for t, kind, why, pr in P.sfx_plan:
+            events.append((kind, t, bank[kind], why))
     sfx = np.zeros((n_total, 2), np.float32)
     rep = []
     for kind, t0, snd, what in events:
@@ -4377,9 +7640,14 @@ def build_audio(P, wav48, out_wav, work, stats):
         if not len(seg):
             continue
         act = seg[np.abs(seg).mean(1) > 0.1 * np.abs(seg).max()]
-        g_db = (speech_db - SFX_UNDER) - rms_db(act)
-        gain = 10 ** (g_db / 20.0)
-        # never cover a word: during words the effect stays >= 15 dB under the voice in every 20 ms window
+        gain = 10 ** (((speech_db - SFX_UNDER) - rms_db(act)) / 20.0)
+        # ducked under words: inside a word the effect drops a further 8 dB (smooth 15 ms ramps)
+        iw = in_word[i0:i0 + len(seg)].astype(np.float32)
+        k_ = max(1, int(0.015 * SR))
+        iw = np.convolve(iw, np.ones(k_, np.float32) / k_, mode='same')
+        env = (10 ** (-8.0 * iw / 20.0)).astype(np.float32)[:, None]
+        seg = seg * env
+        # never cover a word: >= 15 dB under his speech level (or the word itself if louder) in every 20 ms window
         w2 = int(0.02 * SR)
         worst = -99.0
         for _ in range(6):
@@ -4388,8 +7656,8 @@ def build_audio(P, wav48, out_wav, work, stats):
                 a, b = i0 + j, i0 + j + w2
                 if not in_word[a:b].any():
                     continue
-                d = rms_db(seg[j:j + w2] * gain) - rms_db(voice[a:b] if b <= len(voice) else voice[-w2:])
-                worst = max(worst, d)
+                ref = max(rms_db(voice[a:b]) if b <= len(voice) else -90.0, speech_db - 6.0)
+                worst = max(worst, rms_db(seg[j:j + w2] * gain) - ref)
             if worst <= -15.0:
                 break
             gain *= 10 ** ((-15.0 - worst - 0.5) / 20.0)
@@ -4404,7 +7672,8 @@ def build_audio(P, wav48, out_wav, work, stats):
     ln = ('loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=%s:measured_TP=%s:measured_LRA=%s:measured_thresh=%s:'
           'offset=%s:linear=true' % (m['input_i'], m['input_tp'], m['input_lra'], m['input_thresh'],
                                      m['target_offset']))
-    run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', ln + ',aresample=48000,apad=whole_dur=%.4f' % P.total,
+    gate = ''                                                   # v8i: the voice was gated before the mix
+    run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', ln + gate + ',aresample=48000,apad=whole_dur=%.4f' % P.total,
          '-t', '%.4f' % P.total, '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', out_wav])
     _, err = run(['ffmpeg', '-hide_banner', '-i', out_wav, '-af', 'ebur128', '-f', 'null', '-'])
     mm = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
@@ -4430,6 +7699,8 @@ def post_render_check(P, final):
         if any(b['t0'] <= (c['t0'] + c['t1']) / 2 < b['t1'] for b in P.bigwords):
             continue
         for t in (c['t0'] + 0.15, (c['t0'] + c['t1']) / 2):
+            if getattr(P, 'gfx_on', False) and (gfx_cap_mode(P, t) is not None or plan_at(P, t) is not None):
+                continue                                                    # v8b: in the navy strip / plan
             fr = grab(final, t, (540, 960))
             if fr is None:
                 continue
@@ -4452,15 +7723,7 @@ def v7_checks(P, final, stats, line, log):
     fpsf = float(P.fps)
     log('    --- v7 NEXT LEVEL ---')
     if getattr(P, 'kh_on', False):
-        f0, f1, f13 = grab(final, 0.0), grab(final, 1 / fpsf - 0.002), grab(final, (KH_F + 3) / fpsf - 0.002)
-        y0, y1 = int(0.30 * H), int(0.75 * H)                          # picture area below the hook title
-        lv = lambda im: float(cv2.Laplacian(cv2.cvtColor(im[y0:y1], cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
-        mb = lambda im: float(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).mean())
-        sh0, sh1, b0, b1 = lv(f0), lv(f1), mb(f0), mb(f13)
-        line(sh0 > sh1 and b0 <= 1.06 * b1,
-             'kinetic hook: frame 0 (cover) clean - sharper than the motion-blurred frame 1 (%.0f vs %.0f), '
-             'brightness %.0f vs %.0f later (no flash); 115%% -> 100%% in %d frames, zoom blur on frames 1-%d'
-             % (sh0, sh1, b0, b1, KH_F, KH_F - 1))
+        log('    [INFO] kinetic hook: 115%% -> 100%% in %d frames, no motion blur (v8h)' % KH_F)
         if P.hb:
             ws = P.hb['words']
             line(all(b['start'] - a['start'] == KH_STEP for a, b in zip(ws[1:-1], ws[2:])),
@@ -4471,7 +7734,8 @@ def v7_checks(P, final, stats, line, log):
         trs = P.transitions
         types = [tr['type'] for tr in trs]
         same = [i for i in range(1, len(types)) if types[i] == types[i - 1]]
-        line(trs and not same, 'transitions: %d (%s) - never two of the same in a row' % (len(trs), ' > '.join(types)))
+        log('    [INFO] transitions: clean cuts%s (v8h: no zoom / whip blur, no light-leak flash)'
+            % ((', %d soft 4-frame crossfades at B-roll in / out' % len(trs)) if trs else ''))
         need = [x for b in P.broll for x in (b['t0'], b['t1'])]
         miss = [x for x in need if not any(abs(x - tr['t']) < 1e-3 for tr in trs)]
         line(not miss, 'transitions on every B-roll in/out (%d of %d)' % (len(need) - len(miss), len(need)))
@@ -4480,7 +7744,10 @@ def v7_checks(P, final, stats, line, log):
         line(not bad, 'no transition in the hook, the call to action (from %.2fs) or the end card%s'
              % (cta0, (': %s' % bad) if bad else ''))
         nwh = len([r for r in stats.get('sfx', []) if r[2].startswith('transition')])
-        line(nwh == len(trs), 'each transition has a whoosh (%d/%d)' % (nwh, len(trs)))
+        if P.opt.sfx:
+            line(nwh == len(trs), 'each transition has a whoosh (%d/%d)' % (nwh, len(trs)))
+        else:
+            log('    [INFO] transitions are silent: voice only (sound effects off, --sfx turns them on)')
     if P.opt.impact and P.impacts:
         mx = max([v for _, v in stats.get('shake', [])], default=0)
         hits = [r for r in stats.get('sfx', []) if r[0] == 'hit']
@@ -4526,8 +7793,16 @@ def v7_checks(P, final, stats, line, log):
         gaps, end = pace_gaps(P, final=True)
         mg = max([g[0] for g in gaps], default=0)
         n_ev = len([1 for t, _ in pace_events(P, True) if t <= end])
-        line(mg <= PACE_MAX + 0.05, 'pace: %d changes before %.2fs, longest stretch without a change %.2fs (<= 2.5 s)%s'
-             % (n_ev, end, mg, (' at %.2f-%.2fs' % max(gaps)[1:]) if gaps and mg > PACE_MAX + 0.05 else ''))
+        bad = [g for g in gaps if g[0] > PACE_MAX + 0.05]
+        blk = getattr(P, 'pace_blocked', [])
+        own = [g for g in bad if not any(a <= g[1] + 0.3 and g[2] - 0.3 <= b for a, b in blk)]
+        line(not own, 'pace: %d changes before %.2fs, longest stretch without a change %.2fs (<= 2.5 s)%s'
+             % (n_ev, end, mg,
+                (' at %.2f-%.2fs' % own[0][1:]) if own else ''))
+        for g in bad:
+            if g not in own:
+                log('    [INFO] pace: %.2f-%.2fs (%.1f s) has no change - no punch-in allowed there (his face at the '
+                    'frame edge, or a card / floor plan / spoken icon needs the wide shot)' % (g[1], g[2], g[0]))
 
 
 # ------------------------------------------------------------------ check frames
@@ -4636,6 +7911,16 @@ def main():
                     ('pace', 'v7: no extra punch-ins for pace')):
         ap.add_argument('--no-' + fl, action='store_true', help=hlp)
     ap.add_argument('--name', default=None, help='output file name (without .mp4), default <input><suffix>')
+    ap.add_argument('--graphics', default=None, help='v8: graphics plan JSON (topic headers, tips, photo cards, '
+                    'floor plan)')
+    ap.add_argument('--no-denoise', action='store_true', help='v8e: keep the original room sound')
+    ap.add_argument('--sfx', action='store_true', help='(v8e flag; v8i: sound design is on by default)')
+    ap.add_argument('--gfx-sheet', default=None, help='v8: draw every line-icon + a sample header and tip')
+    ap.add_argument('--preview', default=None, help='v8g: render only these output seconds at 540p, e.g. '
+                    '"0-3,12.5-18,end" (fast check of the parts that changed); no audio, no final checks')
+    ap.add_argument('--no-verify', action='store_true', help='v8g: skip the final-render frame + word check')
+    ap.add_argument('--headers', default='auto', choices=('auto', 'on', 'off'),
+                    help='v8i: topic headers - auto (default: only where a big one fits above his head), on, off')
     args = ap.parse_args()
     t_start = time.time()
     opt = Opt()
@@ -4643,7 +7928,14 @@ def main():
                'progress', 'hook', 'kinetic_hook', 'transitions', 'impact', 'kinetic_captions', 'cinematic',
                'whole_room', 'bubble_pop', 'pace'):
         setattr(opt, fl, not getattr(args, 'no_' + fl))
+    opt.sfx = not args.no_sfx                                           # v8i: word-triggered sound design, on
+    opt.impact = False                                                  # v8h: no camera shake - his face stays sharp
 
+    if args.gfx_sheet and not args.input:                               # v8 review sheet
+        FONTS.update(setup_fonts(os.path.join(os.path.dirname(os.path.abspath(args.gfx_sheet)), '.nr_cache')))
+        n = gfx_sheet(args.gfx_sheet)
+        log('graphics sheet: %d line-icons + header + tip -> %s' % (n, args.gfx_sheet))
+        return
     if args.icon_sheet and not args.input:
         FONTS.update(setup_fonts(os.path.join(os.path.dirname(os.path.abspath(args.icon_sheet)), '.nr_cache')))
         n = icon_sheet(args.icon_sheet)
@@ -4688,6 +7980,12 @@ def main():
     log('font: ' + fonts['source'])
     if args.icon_sheet:
         icon_sheet(args.icon_sheet)
+    P.only = [float(x) for x in os.environ['NR_ONLY'].split(',')] if os.environ.get('NR_ONLY') else None
+    P.gfx_plan = load_graphics(args.graphics) if args.graphics else None   # v8
+    P.headers_mode = args.headers                                       # v8i
+    P.gfx_on, P.gfx_heads, P.gfx_cards, P.gfx_ready = False, [], [], False
+    if P.gfx_plan:
+        log('graphics plan: %s (%d items)' % (os.path.basename(args.graphics), len(P.gfx_plan['items'])))
     P.photos = load_photos(args.photos) if (args.photos and opt.visuals) else {}
     if args.photos:
         log('photos: ' + (', '.join('%s -> %s' % (v['label'], k) for k, v in P.photos.items()) or 'none usable'))
@@ -4713,43 +8011,101 @@ def main():
     info = probe(src)
     P.fps = info['fps']
     upright = os.path.join(work, 'upright.mkv')
-    mode, up = normalise(src, info, upright)
+    P.upright_path = upright
+    stamp = src_stamp(src)                                          # v8g work cache (--keep-work)
+    if cache_ok(work, 'upright', stamp, [upright]):
+        mode, up = json.load(open(os.path.join(work, 'upright.json')))
+        log('    (work cache: upright video re-used)')
+    else:
+        mode, up = normalise(src, info, upright)
+        json.dump([mode, up], open(os.path.join(work, 'upright.json'), 'w'))
+        cache_put(work, 'upright', stamp)
     ui = probe(upright)
     dur = ui['dur']
     log('[1] normalise: source %dx%d (rotation %d), %.3f fps -> upright 1080x1920 %s%s, %.2fs'
         % (info['w'], info['h'], info['rot'], float(info['fps']), mode,
            ' (upscaled lanczos + unsharp)' if up else '', dur))
     wav48, wav16 = os.path.join(work, 'voice48.wav'), os.path.join(work, 'voice16.wav')
-    run(['ffmpeg', '-v', 'error', '-y', '-i', upright, '-vn', '-ac', '2', '-ar', '48000', wav48])
-    run(['ffmpeg', '-v', 'error', '-y', '-i', upright, '-vn', '-ac', '1', '-ar', '16000', wav16])
+    raw16 = os.path.join(work, 'voice16_orig.wav')                  # v8f: pauses measured on the original sound
+    st_a = _stamp(stamp, 'denoise' if not args.no_denoise else 'raw')
+    if cache_ok(work, 'audio', st_a, [wav48, wav16, raw16]):
+        P.denoise = json.load(open(os.path.join(work, 'audio.json')))
+        log('    (work cache: clean audio re-used)')
+    else:
+        run(['ffmpeg', '-v', 'error', '-y', '-i', upright, '-vn', '-ac', '2', '-ar', '48000', wav48])
+        P.denoise = None
+        run(['ffmpeg', '-v', 'error', '-y', '-i', wav48, '-ac', '1', '-ar', '16000', raw16])
+        if not args.no_denoise:                                     # v8e: only his voice may be heard
+            P.denoise = denoise_voice(wav48, work, os.path.join(outdir, '.nr_cache'))
+        run(['ffmpeg', '-v', 'error', '-y', '-i', wav48, '-ac', '1', '-ar', '16000', wav16])
+        json.dump(P.denoise, open(os.path.join(work, 'audio.json'), 'w'))
+        cache_put(work, 'audio', st_a)
+    if P.denoise:
+        log('[1b] noise removal: ' + P.denoise)
 
     # 2 TRANSCRIBE
-    words = transcribe(wav16, args.whisper)
+    wj = os.path.join(work, 'words.json')
+    st_w = _stamp(st_a, args.whisper)
+    if cache_ok(work, 'words', st_w, [wj]):
+        words = json.load(open(wj))
+        log('    (work cache: transcript re-used)')
+    else:
+        words = transcribe(wav16, args.whisper)
+        json.dump(words, open(wj, 'w'))
+        cache_put(work, 'words', st_w)
+    P.src_words = [dict(w) for w in words]                          # v8g: as heard, for the final word check
     fixes = fix_brand_words(words)
+    if P.gfx_plan and P.gfx_plan.get('fixes'):                          # v8: caption words the audio supports
+        fixes += apply_word_fixes(words, P.gfx_plan['fixes'])
     P.transcript = ' '.join(w['w'] for w in words)
     log('[2] transcript (%d words)%s:\n    %s' % (len(words), ('; brand fixes: ' + ', '.join(fixes)) if fixes else '',
                                                   P.transcript or '(no speech)'))
 
+    P.select, sel_log = (plan_select(words, P.gfx_plan) if P.gfx_plan else ({}, []))   # v8g: take / sentences
+    for m_ in sel_log:
+        log('    plan: ' + m_)
+
     # 3 CLASSIFY
-    samples, motion, detkind, nfr = analyse(upright, P.fps, dur)
+    aj = os.path.join(work, 'analyse.json')
+    if cache_ok(work, 'analyse', stamp, [aj, aj + '.npy']):
+        samples, detkind, nfr = json.load(open(aj))
+        motion = np.load(aj + '.npy')
+        log('    (work cache: face track re-used)')
+    else:
+        samples, motion, detkind, nfr = analyse(upright, P.fps, dur)
+        json.dump([samples, detkind, nfr], open(aj, 'w'), default=float)
+        np.save(aj + '.npy', motion)
+        cache_put(work, 'analyse', stamp)
     P.samples, P.track = samples, FaceTrack(samples)
-    ctype, why, m = classify(words, samples, dur)
+    rng_ = None                                                     # v8g: classify only the part that is used
+    ks_ = [i for i in range(len(words)) if i not in P.select]
+    if P.select and ks_:
+        rng_ = (max(0.0, words[ks_[0]]['s'] - 0.3), min(dur, words[ks_[-1]]['e'] + 0.3))
+    ctype, why, m = classify([words[i] for i in ks_], [x for x in samples if rng_ is None or rng_[0] <= x['t'] <= rng_[1]],
+                             (rng_[1] - rng_[0]) if rng_ else dur)
     if args.type:
         ctype, why = args.type, 'forced with --type'
     P.ctype = ctype
+    P.face_h = m.get('face_height', 0.0)
     log('[3] TYPE = %s  (%s)\n    measured: %s  [face detector: %s, %d frames sampled]'
         % (ctype, why, ', '.join('%s=%s' % kv for kv in m.items()), detkind, len(samples)))
 
     # 4 CUT (+ v2: drop false starts, repeated takes, unfinished last sentence)
-    env = audio_env(wav16)
+    env = audio_env(raw16 if os.path.exists(raw16) else wav16)
     thr = refine_words(words, env)
-    drop = clean_takes(words) if words else []
+    sub = [i for i in range(len(words)) if i not in P.select]       # v8g: false starts etc. inside the take used
+    drop = [(sub[j], r) for j, r in (clean_takes([words[i] for i in sub]) if sub else [])]
+    drop = sorted(drop + list(P.select.items()))
     drop_idx = {i for i, _ in drop}
     dropped_words = [words[i] for i in sorted(drop_idx)]
     kept = [w for i, w in enumerate(words) if i not in drop_idx]
+    P.ref_words = [dict(P.src_words[i], rs=words[i].get('rs', words[i]['s']), re=words[i].get('re', words[i]['e']))
+                   for i in range(len(words)) if i not in drop_idx]   # v8g: for the word check (as heard)
     if drop:
-        log('    dropped (not real words of the take): ' +
-            '; '.join('"%s" (%s)' % (words[i]['w'], r) for i, r in drop))
+        own = [(i, r) for i, r in drop if i not in P.select]
+        log('    dropped: %d words by the plan (other takes / left-out sentences)%s' % (
+            len(P.select), ('; not real words of the take: ' + '; '.join('"%s" (%s)' % (words[i]['w'], r)
+                                                                          for i, r in own)) if own else ''))
     if ctype == 'WALKTHROUGH' or not kept:
         start, end, removed = plan_cuts_walkthrough(motion, P.fps, kept, dur)
     else:
@@ -4786,6 +8142,27 @@ def main():
     P.talk_lab = talk_reference(upright, dur) if (P.shots and opt.cinematic) else None
     # hook
     P.hook_on = bool(opt.hook and kept)
+    P.hook_words = None
+    if P.gfx_plan is not None:                                           # v8: hook from the plan
+        opt.bg_pop = False                           # v8b: the real background as filmed - no blur, no cut-out
+        hk = P.gfx_plan.get('hook')
+        if hk is False or (isinstance(hk, str) and hk.lower() in ('header', 'none', 'off')):
+            P.hook_on = False
+            P.kh_on = False                          # v8b: the first header is the cover; no zoom-blur start
+        elif isinstance(hk, str) and hk.strip():
+            P.hook_words = hk.split()
+        if args.headers != 'on' and (hk is None or hk is False or (isinstance(hk, str) and hk.lower() in
+                                                                   ('header', 'none', 'off'))):
+            hs = [it.get('headline') for it in P.gfx_plan.get('items', []) if it['type'] in ('header', 'tip')]
+            if hs:                                   # v8i: a hook always - the first topic's words when no header
+                hk = hs[0]
+                P.hook_on, P.hook_words = bool(kept), hk.split()
+        P.title_text = None
+        P.hook_cover = True                          # v8i: frame 0 = cover: the whole hook from the first frame
+        if P.hook_words and getattr(P, 'face_h', 0) >= SELFIE_FACE_H:
+            P.title_text = ' '.join(P.hook_words)    # v8i: selfie - a big cover title instead of text behind his head
+            P.hook_on = False
+            P.kh_on = False                          # and no 115 % hook zoom under it
     P.hook_t0, P.hook_t1 = HOOK_T0, min(HOOK_T1, P.speech_end)
     P.hb, P.hookbox = None, None
     if P.hook_on:
@@ -4813,6 +8190,9 @@ def main():
             schedule_broll(P)
     P.visuals = schedule_visuals(P)
     P.bigwords = choose_big_words(P)
+    if P.gfx_plan is not None:                       # v8g: the plan's headers / cards win; spoken icons and big
+        gfx_setup(P, P.gfx_plan)                     # words stay wherever nothing says the same thing
+        gfx_filter_spoken(P)
     trim_for_bigwords(P)
     for b in P.bigwords:
         em = BIG_MAX
@@ -4871,7 +8251,18 @@ def main():
             solve_headroom(P)
         else:
             P.hb['plan_vis'] = res
-    place_visuals(P)
+    if P.gfx_on:                                                         # v8: where he sits under the graphics
+        gfx_prepare_layout(P, upright)
+        gfx_after_layout(P)
+        if plan_pace(P):                                                 # v8g: pace again after the card zones
+            log('    pace (after the cards): punch-in cuts at ' + ', '.join('%.2fs (%d%%)' % x for x in P.pace_added))
+            gfx_prepare_layout(P, upright)
+    place_visuals(P)                                                     # v8g: icons below the header line
+    P.cap_keep = set()                                                  # v8f: phrases kept in one caption
+    for ph in (P.gfx_plan or {}).get('keep', []) if P.gfx_plan else []:
+        ij = gfx_find_idx(P, ph)
+        if ij:
+            P.cap_keep |= {(q, q + 1) for q in range(ij[0], ij[1])}
     P.caps = layout_captions(P) if kept else []
     plan_bubbles(P)
 
@@ -4906,6 +8297,19 @@ def main():
         else:
             log('[8] hook box: "%s"' % (P.hookbox['text'] if P.hookbox else '-'))
 
+    if P.gfx_on:                                                          # v8 log
+        log('[8b] graphics plan: %d headers, %d cards / plan' % (len(P.gfx_heads), len(P.gfx_cards)))
+        for c in P.gfx_cards:
+            log('     %s %s %.2f-%.2fs (said "%s")%s' % (c['kind'], os.path.basename(c['image']), c['t0'], c['t1'],
+                c['item']['start'], (' floating, %s, away %s' % (c['place'], c['away'])) if c['kind'] == 'photo' else ' full screen'))
+        for h in P.gfx_heads:
+            log('     header "%s" %.2f-%.2fs: one line %dpx, %s%s%s' % (
+                h['headline'], h['t0'], h['t1'], h['hem'], h.get('mode'),
+                ' %s' % h['geom']['align'] if h.get('mode') == 'corner' else '', ' FLAGGED' if h.get('fail') else ''))
+        for m in P.gfx_log:
+            log('     ' + m)
+        for tp, onoff, why in getattr(P, 'hdr_decisions', []) or []:
+            log('     header decision "%s": %s - %s' % (tp, onoff, why))
     # pre-render self-check + fixes
     for attempt in range(3):
         checks = self_check(P)
@@ -4922,6 +8326,9 @@ def main():
                         z['z'], z['level'] = 1.0, 'WIDE'
         refresh_crops(P)
         solve_headroom(P)
+        if P.gfx_on:
+            gfx_prepare_layout(P)
+            gfx_after_layout(P)
         place_visuals(P)
         for c in P.caps:
             place_caption(P, c)
@@ -4934,18 +8341,53 @@ def main():
     log('    impacts: ' + ('; '.join('%.2fs %s' % (im['t'], im['why']) for im in P.impacts) or 'none'))
 
     # RENDER
+    P.preview = None
+    if args.preview:                                                    # v8g: 540p preview of a few seconds
+        rr = []
+        for part in args.preview.split(','):
+            part = part.strip()
+            if part == 'end':
+                rr.append((P.tl.dur - 0.25, 1e9))
+            elif '-' in part:
+                a_, b_ = part.split('-', 1)
+                rr.append((float(a_), float(b_)))
+        P.preview = rr
+        P.preview_dir = os.path.join(outdir, stem_ + '_preview_frames')
+        if os.path.isdir(P.preview_dir):
+            shutil.rmtree(P.preview_dir, ignore_errors=True)
+        stats = dict(frames=0, hb_vis=[], hb_letters=[], hb_worst=[], vis_rects=[], cap_frames=0, cover=0.0,
+                     bub_rects=[], icon_in_broll=[], broll_frames=0, gfx=[])
+        P.card_t0 = P.tl.dur
+        pvid = os.path.join(outdir, stem_ + '_preview540.mp4')
+        t_r = time.time()
+        render(P, upright, pvid, stats)
+        P.total = P.card_t0_real + END_DUR
+        write_layout_report(P, stats, os.path.join(outdir, stem_ + '_preview_report.json'))
+        json.dump(dict(tabs=[(round(t, 3), [round(v) for v in r]) for t, r in stats.get('tab_draw', [])],
+                       gfx=[(round(t, 3), k, [round(v) for v in r], n) for t, k, r, n in stats['gfx']
+                            if k in ('card', 'card-move', 'pointer')]),
+                  open(os.path.join(outdir, stem_ + '_preview_frames.json'), 'w'))   # v8h: per-frame overlay boxes
+        log('[preview] %s (%.0fs) + frames in %s' % (pvid, time.time() - t_r, P.preview_dir))
+        hr = stats.get('hdr_read', [])
+        for hd in P.gfx_heads:
+            rr_ = [x for x in hr if x[1] == hd['headline'] and hd['t0'] <= x[0] < hd['t1']]
+            log('    header "%s" %.2f-%.2fs %s %dpx: %d settled frames rendered, worst %.0f%% letters hidden, '
+                'all words readable in %d/%d' % (hd['headline'], hd['t0'], hd['t1'], hd['mode'], hd['hem'], len(rr_),
+                                                 100 * max([x[4] for x in rr_], default=0), sum(x[5] for x in rr_),
+                                                 len(rr_)))
+        return
     vid = os.path.join(work, 'video.mp4')
     wav = os.path.join(work, 'mix.wav')
     t_r = time.time()
     for attempt in range(1, 3):
         stats = dict(frames=0, hb_vis=[], hb_letters=[], hb_worst=[], vis_rects=[], cap_frames=0, cover=0.0,
-                     bub_rects=[], icon_in_broll=[], broll_frames=0)
+                     bub_rects=[], icon_in_broll=[], broll_frames=0, gfx=[])
         P.card_t0 = P.tl.dur
         render(P, upright, vid, stats)
         P.card_t0 = P.card_t0_real
         lufs = build_audio(P, wav48, wav, work, stats)
         mux(vid, wav, final, P.total)
-        problems = post_render_check(P, final)
+        problems = [] if P.only is not None else post_render_check(P, final)
         if problems and attempt < 2:
             log('    rendered-frame check found %d problem(s) - fixing and re-rendering' % len(problems))
             for kind, i, fb in problems:
@@ -4974,6 +8416,7 @@ def main():
         ok_all &= bool(ok)
         log('    [%s] %s' % ('PASS' if ok else 'FAIL', msg))
 
+    P.lufs = lufs
     line(lufs is not None and abs(lufs - (-14)) <= 1.0, 'loudness %.1f LUFS (target -14)' % (lufs or 0))
     for ok, msg in checks:
         line(ok, msg)
@@ -5112,6 +8555,43 @@ def main():
         worst = max([r[4] for r in stats['sfx']], default=-99)
         line(worst <= -14.9, 'SFX never cover a word: loudest SFX/voice during words %.1f dB (<= -15)' % worst)
     v7_checks(P, final, stats, line, log)
+    v8_checks(P, final, stats, line, log)
+    P.verify = None
+    if not args.no_verify:                                              # v8g: the FINAL render, frame by frame
+        log('    --- v8g FINAL RENDER CHECK ---')
+        fails, sheets = verify_final(P, final, stats, outdir, stem_, line, log)
+        wc = word_check(P, final, args.whisper)
+        line(not wc['cut_inside'] and all(k_ for _, _, k_ in wc['unheard']),
+             'FINAL reel re-transcribed: %d of %d kept words heard again in order; every kept word\'s sound is whole in '
+             'the edit (no cut inside a word)%s' % (wc['found'], wc['ref_tokens'], (
+                 '; heard differently the 2nd time (sound kept): ' + ', '.join('"%s" @%.2fs' % (w_, t_) for w_, t_, _ in
+                                                                              wc['unheard'])) if wc['unheard'] else ''))
+        log('    [INFO] final transcript: ' + wc['final_transcript'])
+        P.verify = dict(fails=fails, sheets=sheets, words=wc)
+        ck = P.checklist                                                # v8h: the delivery checklist
+        ck['face'] = (not (fails['card_face'] or fails['tab_face'] or fails['cap_face'] or fails['pointer_face'] or
+                           fails['hdr_face']), 'cards / tabs / captions / pointer / headers vs his face, re-detected')
+        ck['zones'] = (not (fails['card_zone'] or fails['cap_zone'] or fails['hdr_top'] or fails['end']),
+                       'top 8 %, bottom 15 %, right 12 % at 45-85 %')
+        ck['cards_width'] = (not fails['card_width'], 'in place %s' % (
+            '%.1f-%.1f %%' % (min(P.card_widths), max(P.card_widths)) if getattr(P, 'card_widths', None) else 'no photos'))
+        sw_ = max([r[4] for r in stats.get('sfx', [])], default=-99)
+        ok_ws = not wc['cut_inside'] and all(k_ for _, _, k_ in wc['unheard']) and sw_ <= -14.9
+        line(ok_ws, 'FINAL: every spoken word present, and no sound effect covers a word (loudest effect during a '
+             'word %.1f dB under his voice)' % -sw_)
+        ck['words_sfx'] = (ok_ws, '%d sounds; during words the loudest is %.1f dB under his voice' % (
+            len(stats.get('sfx', [])), -sw_))
+        for k_, t_, what_, pk_, wr_ in stats.get('sfx', []):
+            log('    [INFO] sound %-6s at %5.2fs on %s (peak %.1f dBFS, %s)' % (
+                k_, t_, what_, pk_, ('%.1f dB under his voice during words' % -wr_) if wr_ > -98 else 'in a pause'))
+        ck['words'] = (not wc['cut_inside'] and all(k_ for _, _, k_ in wc['unheard']),
+                       '%d/%d heard again, all kept words whole in the edit' % (wc['found'], wc['ref_tokens']))
+        ck['lufs'] = (P.lufs is not None and abs(P.lufs + 14) <= 1.0, '%.1f LUFS' % (P.lufs or 0))
+        ck['end_card'] = (not fails['end'], 'bar right edge %d px, logo below his chin' %
+                          (getattr(P, 'card_rects', {}) or {}).get('bar', (0, 0, 0, 0))[2])
+        rep_ = write_layout_report(P, stats, os.path.join(outdir, stem_ + '_layout.json'))
+        json.dump(dict(fails=fails, words=wc, sheets=[os.path.basename(x) for x in sheets]),
+                  open(os.path.join(outdir, stem_ + '_verify.json'), 'w'), indent=1, default=str)
     bl = P.blitter
     line(not bl.top_hits, 'nothing in the top %dpx except the progress bar (topmost overlay pixel y=%d)'
          % (TOP_SAFE, bl.min_y if bl.min_y < 1e8 else -1))
@@ -5121,11 +8601,15 @@ def main():
     clean = all(not rect_hit(rc[a], rc[b]) for a, b in (('brand', 'tagline'), ('tagline', 'headshot'),
                                                          ('brand', 'headshot')))
     clean &= all(0 <= r[0] and r[2] <= W and r[3] <= CAP_MAX_Y for r in rc.values())
-    line(clean, 'end card %s: %.2f-%.2fs, elements inside frame, above 75%%, not overlapping, no captions'
+    line(clean, 'end card %s: %.2f-%.2fs, elements inside frame, above 85%%, not overlapping, no captions'
          % ('animated' if opt.end_anim else 'static', P.card_t0, P.total))
     line(render_s < 600, 'render time %.0fs for %.1fs of video (< 10 min)' % (render_s, oi['dur']))
     log('    output: %s  %dx%d  %.2fs  H.264 CRF18 + AAC 192k' % (os.path.basename(final), W, H, oi['dur']))
     log('    ALL CHECKS ' + ('PASSED' if ok_all else 'NOT ALL PASSED - see above'))
+    if getattr(P, 'checklist', None) is not None and P.verify is not None:   # v8h: delivery checklist (JSON)
+        P.checklist['all_checks'] = (bool(ok_all), 'ALL CHECKS PASSED' if ok_all else 'see the log')
+        json.dump({k: dict(result='PASS' if v[0] else 'FAIL', detail=v[1]) for k, v in P.checklist.items()},
+                  open(os.path.join(outdir, stem_ + '_checklist.json'), 'w'), indent=1)
     log('\n    SPOKEN VISUALS (word spoken at, label fully readable at, shown until, icon, label):')
     for g in P.visuals:
         c = g['chips'][0]
@@ -5137,6 +8621,8 @@ def main():
         log('      spoken %5.2fs  shown %5.2f-%5.2fs  "%s"  ->  BIG WORD' % (b['t0'] + 0.05, b['t0'], b['t1'], b['text']))
     if args.checks:
         paths, sheet = export_checks(P, final, outdir, stem_, stats)
+        if P.gfx_on:
+            paths += export_v8_checks(P, final, outdir, stem_)
         log('    check frames: ' + ', '.join('%s @%.2fs' % (n, t) for n, t, _ in paths))
     json.dump(dict(version=VERSION, type=P.ctype, metrics=m, transcript=P.transcript, dropped=[(words[i]['w'], r) for i, r in drop],
                    cuts=P.n_cuts, duration_in=dur, duration_out=oi['dur'], lufs=lufs,
@@ -5151,6 +8637,10 @@ def main():
                    icon_moves=P.icon_moves,
                    transitions=[(round(tr['t'], 2), tr['type'], tr['why']) for tr in P.transitions],
                    impacts=[(round(im['t'], 2), im['why']) for im in P.impacts], pace_added=P.pace_added,
+                   graphics=dict(headers=[(round(h['t0'], 2), round(h['t1'], 2), h['kicker'], h['headline'], h.get('icon'))
+                                          for h in P.gfx_heads],
+                                 cards=[(round(c['t0'], 2), round(c['t1'], 2), c['kind'], os.path.basename(c['image']))
+                                        for c in P.gfx_cards]) if P.gfx_on else None,
                    shot_scores=[dict(id=s['id'], label=s['label'], score=s.get('score10'), q=s.get('q'),
                                      kind=s.get('kind'), pan_dir=s.get('pan_dir')) for s in P.shots]),
               open(os.path.join(outdir, stem_ + '_NR_report.json'), 'w'), indent=1)
