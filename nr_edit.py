@@ -1,7 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-North Realty Edit Kit  -  nr_edit.py  v8g (v8 "GRAPHICS PLAN" line)
+North Realty Edit Kit  -  nr_edit.py  v9c (v9 "EXPLAINER DIRECTOR" + medium explainers, depth, person effects, map, cover)
+v9c: NO EMPTY BOXES (a panel / board only with its words; tip panels grow out of their badge), HANDS AND BODY FREE
+  (far framing: 0 px on his body / arms / hands - above his head, beside him (tall narrow layouts) or swap), MAP
+  CARD 60-70 %% wide, never wider than 16:9 (selfie: chest band, captions pause; far: tucks behind his hair), <= 4.5 s
+  without an explainer, MEDIUM sizes (far 60-84 px, icons 90-130, 35-60 %% wide, <= 55 %% of its free area; tip
+  64-80 px, <= 70 %%; selfie 52-68 px, icons 70-100, 40-65 %%).
+v9b: HERO explainers that fill their free area (far: text 72-120 px, icons 140-220 px, >= 60 %% wide; selfie / close:
+  60-84 px, icons 100-140 px in the chest band), richer visuals (real trend chart, big stack / flow / compare / dont,
+  ticks that pop), clean labels (1-4 of his words, a complete idea), no gaps (<= 6 s without a visual, every sentence
+  explained, the call to action always shown: types tip / cta), the v8i end card, DEPTH (1-2 explainer boards tuck
+  behind his head), STICKER POP, NAME TAG, HAND POINTER (only with a hand model on disk), animated SUBURB MAP
+  (assets/darwin_palmerston_z13.png + darwin_map.json, (c) OpenStreetMap contributors), NAME_cover.jpg.
+v9: the graphics EXPLAIN what he says - a viewer with the sound off understands each point from the screen.
+  A DIRECTOR STEP: --storyboard storyboard.md = one row per idea he says (time | his exact words | the idea in
+    plain words | visual type | words on screen | position | why this helps a viewer). The kit turns the rows into
+    plan.json items (<name>_plan_v9.json), writes the resolved storyboard (<name>_storyboard.md, also in the log).
+  B SIX EXPLAINER TYPES drawn in code (white rounded 20 px panels, soft shadow, Montserrat, North Realty colours):
+    flow (cause -> effect, arrows draw themselves), compare (left vs right, green tick / red cross, good side 105 %),
+    checklist (lines tick on one by one), dont (red cross draws over it + X stamp, optional arrow to "do this"),
+    stack (items drop in), trend (a line going up / down, no axis numbers). Every part on its own word; 2.0-4.5 s;
+    each type its own short sound. Photo cards vary their entry (3D flip / slide / scale-pop) and position.
+    New line-icons: check, cross, heart, envelope, dollar, chart-up, chart-down, scale, magnifier, buyer, eye,
+    sparkle, warning, link.
+  C AUTO LAYOUT per explainer from his person mask + face box in every frame it is up (and the follow offset):
+    the biggest size that fits (text >= 48 px, <= 80 % wide) in the best free area for the framing, inside the
+    Instagram safe zones, 0 px on his head, the caption, a header or the hook; it follows him gently.
+  D --no-explainers = v8i behaviour (for comparison).
+v8g (v8 "GRAPHICS PLAN" line)
 v8g (on top of v8f - every earlier feature kept; every rule is worked out from each clip's own face / framing / timing):
   1 HEADERS ON ONE LINE: every header is one line, its size fitted to the width (60-110 px). A segmentation pre-pass
     measures the top of his head in every frame; the kit then picks the biggest one-line header that is (a) fully
@@ -144,7 +171,7 @@ import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-VERSION = 'v8i'
+VERSION = 'v9c'
 
 # ------------------------------------------------------------------ brand + rules
 W, H = 1080, 1920
@@ -390,7 +417,7 @@ class Blitter:
             return None
         s = spr[y0 - y:y1 - y, x0 - x:x1 - x]
         a = s[..., 3:4] * mul
-        if tag not in ('progress', 'card', 'header'):     # v8f: the header's limit is Instagram's top 8 %               # v8b: the split-frame card starts at 6 % (asked for)
+        if tag not in ('progress', 'card', 'header', 'explainer', 'nametag', 'cover'):     # v8f: the header's limit is Instagram's top 8 %               # v8b: the split-frame card starts at 6 % (asked for)
             rows = np.where(a[..., 0].max(1) > 0.02)[0]
             if len(rows):
                 top = y0 + rows[0]
@@ -3350,6 +3377,7 @@ def pace_events(P, final=False):
     ev += [(g['t0'], 'visual') for g in getattr(P, 'visuals', [])]
     ev += [(b['t0'], 'big word') for b in getattr(P, 'bigwords', [])]
     ev += gfx_events(P)                                                   # v8
+    ev += v9_events(P)                                                    # v9 explainer parts, verdicts, stamps
     if final:
         ev += [(tr['t'], 'transition') for tr in getattr(P, 'transitions', [])]
         ev += [(im['t'], 'impact') for im in getattr(P, 'impacts', [])]
@@ -3358,6 +3386,8 @@ def pace_events(P, final=False):
 
 def pace_gaps(P, final=False):
     end = min(cta_start(P), P.speech_end)
+    if getattr(P, 'exp_on', False):                                       # v9: the whole reel, call to action too
+        end = P.speech_end
     ts = sorted(set([round(t, 3) for t, _ in pace_events(P, final) if 0 <= t <= end] + [0.0, round(end, 3)]))
     return [(round(b - a, 2), a, b) for a, b in zip(ts[:-1], ts[1:])], end
 
@@ -3377,10 +3407,13 @@ def plan_pace(P):
     lv = levels_of(P)
     fpsf = float(P.fps)
     hook_end = (P.hook_t1 + HOOK_EASE / fpsf + 0.2) if P.hook_on else 1.6
+    if getattr(P, 'title', None) is not None or getattr(P, 'title_text', None):
+        hook_end = max(hook_end, TITLE_T1 + 0.1)                          # v9: not under the selfie cover title
     busy = [(g['t0'] - 0.15, g['t1'] + 0.15) for g in P.visuals] + \
            [(b['t0'] - 0.15, b['t1'] + 0.15) for b in P.bigwords] + \
            [(b['t0'] - 0.3, b['t1'] + 0.3) for b in P.broll] + \
-           [(c['t0'] - 0.3, c['t1'] + 0.3) for c in getattr(P, 'gfx_cards', [])]       # v8: no punch-in under a card
+           [(c['t0'] - 0.3, c['t1'] + 0.3) for c in getattr(P, 'gfx_cards', [])] + \
+           exp_busy(P, 0.15)                                              # v8: no punch-in under a card / v9 explainer
     for _ in range(40):
         gaps, end = pace_gaps(P)
         gaps = [g for g in gaps if g[0] > PACE_MAX + 1e-6]
@@ -3416,6 +3449,7 @@ def plan_pace(P):
         if not done:
             break
     refresh_crops(P)
+    v9_pace_fill(P)                                        # v9: a framing change as an explainer leaves
     gl, _ = pace_gaps(P)                                   # v8h: what is still too long, and why
     P.pace_blocked = [(a, b) for g, a, b in gl if g > PACE_MAX + 0.05]
     return P.pace_added
@@ -3750,6 +3784,8 @@ def draw_caption(P, fr, t, bl, stats):
 
 def gfx_caption(P, img, t, bl, stats):
     """v8b: under a photo card the caption sits in the navy strip under the card; hidden during the 5-frame slide."""
+    if any(a_ <= t < b_ for a_, b_ in getattr(P, 'cap_pause', [])):
+        return                                       # v9c: the captions pause for the map card (selfie)
     mode = gfx_cap_mode(P, t) if getattr(P, 'gfx_on', False) else None
     if mode == 'hide':
         return
@@ -4448,10 +4484,13 @@ CARD_MIN_ON = 2.0                     # v8h: every photo card is on screen at le
 CARD_HOLD = 2.8                       # v8g: default time a photo card stays up (until the next topic at the latest)
 IG_BOTTOM, IG_RIGHT, IG_TOP = 0.85, 0.88, 0.08     # v8f Instagram safe zones
 CARD_TILT = (3.0, -5.0)
+CARD_ENTRIES = ('flip', 'slide', 'pop')            # v9: photo card entries, in turn
 PLAN_W, PLAN_TOP, PLAN_HL_DELAY, PLAN_HL_F = 900, 250, 0.35, 10
 GFX_TYPES = ('header', 'tip', 'photo', 'plan')
 LINE_ICONS = ('house', 'tag', 'people', 'pool', 'sun', 'map-pin', 'key', 'star', 'checklist', 'calendar', 'phone',
-              'bed', 'bath', 'car', 'kitchen', 'expand')   # the 15 asked for + "expand" (block / land size)
+              'bed', 'bath', 'car', 'kitchen', 'expand',
+              'check', 'cross', 'heart', 'envelope', 'dollar', 'chart-up', 'chart-down', 'scale', 'magnifier', 'buyer',
+              'eye', 'sparkle', 'warning', 'link', 'arrow-down')                         # v9 explainer icons   # the 15 asked for + "expand" (block / land size)
 GFX_GLUE = {'&', '+', '·', '-', '/', '|', 'and', 'a', 'the', 'of'}
 
 
@@ -4537,6 +4576,55 @@ def line_icon(key, px, rgb=WHITE, sw=6.5):
         L((14, 34), (14, 14), (34, 14)); L((66, 14), (86, 14), (86, 34)); L((86, 66), (86, 86), (66, 86))
         L((34, 86), (14, 86), (14, 66)); L((14, 14), (36, 36)); L((86, 14), (64, 36)); L((86, 86), (64, 64))
         L((14, 86), (36, 64))
+    elif k == 'check':
+        L((16, 52), (40, 76), (86, 26))
+    elif k == 'cross':
+        L((22, 22), (78, 78)); L((78, 22), (22, 78))
+    elif k == 'heart':
+        C(32, 36, 18, 135, 360); C(68, 36, 18, 180, 405)
+        L((19.3, 48.7), (50, 84), (80.7, 48.7))
+    elif k == 'envelope':
+        L((10, 24), (90, 24), (90, 78), (10, 78), closed=True); L((10, 26), (50, 56), (90, 26))
+        L((10, 76), (38, 48)); L((90, 76), (62, 48))
+    elif k == 'dollar':
+        C(50, 50, 40)
+        L((62, 34), (56, 29), (44, 29), (37, 35), (38, 44), (46, 49), (55, 51), (63, 56), (63, 65), (56, 71),
+          (44, 71), (37, 65))
+        L((50, 20), (50, 29)); L((50, 71), (50, 80))
+    elif k == 'chart-up':
+        L((12, 12), (12, 88), (88, 88)); L((22, 72), (42, 52), (56, 62), (82, 32)); L((66, 30), (84, 30), (84, 48))
+    elif k == 'chart-down':
+        L((12, 12), (12, 88), (88, 88)); L((22, 28), (42, 50), (56, 40), (82, 70)); L((66, 72), (84, 72), (84, 54))
+    elif k == 'scale':
+        L((50, 14), (50, 84)); L((30, 86), (70, 86)); L((16, 26), (84, 26)); DOT(50, 14, 5)
+        L((16, 26), (6, 52)); L((16, 26), (26, 52)); C(16, 52, 10, 0, 180)
+        L((84, 26), (74, 52)); L((84, 26), (94, 52)); C(84, 52, 10, 0, 180)
+    elif k == 'magnifier':
+        C(42, 42, 26); L((61, 61), (88, 88))
+    elif k == 'buyer':
+        C(50, 30, 16); C(50, 92, 34, 200, 340); L((50, 52), (44, 64), (50, 74), (56, 64), closed=True)
+    elif k == 'eye':
+        C(50, 92, 56, 225, 315); C(50, 8, 56, 45, 135); C(50, 50, 13); DOT(50, 50, 5)
+    elif k == 'sparkle':
+        L((44, 12), (50, 40), (78, 46), (50, 52), (44, 82), (38, 52), (10, 46), (38, 40), closed=True)
+        L((76, 12), (76, 28)); L((68, 20), (84, 20)); L((80, 70), (80, 86)); L((72, 78), (88, 78))
+    elif k == 'warning':
+        L((50, 10), (92, 86), (8, 86), closed=True); L((50, 38), (50, 62)); DOT(50, 74, 5)
+    elif k == 'link':
+        for cx_, cy_ in ((37, 63), (63, 37)):
+            ux, uy = math.cos(math.radians(-45)), math.sin(math.radians(-45))
+            px_, py_ = -uy, ux
+            hl, r_ = 14, 13
+            pts = []
+            for a in np.linspace(-90, 90, 13):
+                ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+                pts.append((cx_ + ux * (hl + r_ * ca) + px_ * r_ * sa, cy_ + uy * (hl + r_ * ca) + py_ * r_ * sa))
+            for a in np.linspace(90, 270, 13):
+                ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+                pts.append((cx_ + ux * (-hl + r_ * ca) + px_ * r_ * sa, cy_ + uy * (-hl + r_ * ca) + py_ * r_ * sa))
+            L(*pts, closed=True)
+    elif k == 'arrow-down':
+        L((50, 10), (50, 84)); L((22, 58), (50, 86), (78, 58))
     else:
         raise ValueError('unknown line icon "%s" (have: %s)' % (key, ', '.join(LINE_ICONS)))
     m = m.resize((px, px), Image.LANCZOS)
@@ -4686,8 +4774,17 @@ def load_graphics(path):
     for i, it in enumerate(data.get('items', [])):
         it = dict(it)
         it['type'] = it.get('type', 'header').lower()
-        if it['type'] not in GFX_TYPES:
+        if it['type'] not in GFX_TYPES + EXP_TYPES:
             raise SystemExit('graphics item %d: unknown type "%s"' % (i + 1, it['type']))
+        if it['type'] in EXP_TYPES:                                     # v9 explainer item
+            if not it.get('parts'):
+                raise SystemExit('graphics item %d (%s) needs "parts"' % (i + 1, it['type']))
+            for p in it['parts']:
+                if p.get('icon') and p['icon'] not in LINE_ICONS:
+                    raise SystemExit('graphics item %d: unknown icon "%s" (have: %s)' % (i + 1, p['icon'],
+                                                                                       ', '.join(LINE_ICONS)))
+                if p.get('image') and not os.path.isabs(p['image']):
+                    p['image'] = os.path.join(base, p['image'])
         if it.get('icon') and it['icon'] not in LINE_ICONS:
             raise SystemExit('graphics item %d: unknown icon "%s" (have: %s)' % (i + 1, it['icon'], ', '.join(LINE_ICONS)))
         if it['type'] in ('photo', 'plan'):
@@ -4805,6 +4902,8 @@ def schedule_graphics(P, G):
         if it.get('end') is not None and t1 is None:
             log_.append('item %d: end "%s" not found - using the next item' % (it['idx'] + 1, it['end']))
         it['t_word'] = t0
+        if it['type'] == 'tip' and getattr(P, 'exp_on', False):
+            continue                                       # v9b: a tip is a hero tip explainer (badge + his words)
         if it['type'] in ('header', 'tip') or (it['type'] in ('photo', 'plan') and it.get('headline')
                                                  and not any(h.get('start') is not None for h in G['items']
                                                              if h['type'] in ('header', 'tip'))):
@@ -5723,6 +5822,13 @@ def gfx_card_modes(P, c):
         no_norm = bool(fs)
     else:
         no_norm = False
+    c['pos'] = 'lower'
+    if c.get('want_upper') and fs and not no_norm:                       # v9: upper - beside / above his head
+        ht_ = min(head_top(f) for f in fs)
+        ru = card_geom(P, ar, hb, bottom_max=ht_ - gap4)
+        if ru is not None and ru[1] >= hb - 1:
+            c['rect_n'], c['pos'] = ru, 'upper'
+            c['place'] = 'above his head (upper position)'
     c['cap_a'] = c['rect_a'][1] - 0.05 * tab
     c['cap_n'] = c['rect_n'][1] - 0.05 * tab
     side = 1.0
@@ -5731,6 +5837,8 @@ def gfx_card_modes(P, c):
     ga = _grow(c['rect_a'], gap4)
     gn = _grow(c['rect_n'], gap4)
     gn_tab = (c['rect_n'][0], c['cap_n'] - 0.5 * tab - gap4, c['rect_n'][2], c['rect_n'][3])
+    if c['pos'] == 'upper':
+        gn_tab = gn
     away_ok = [(not o) and (f is None or not rect_hit(ga, f)) for o, f in zip(ok, anyf)]
     norm_ok = [(f is None or (not rect_hit(gn, f) and not rect_hit(gn_tab, f))) and not no_norm for f in anyf]
     want_away = [not o for o in ok]
@@ -5778,7 +5886,8 @@ def gfx_card_modes(P, c):
         if i + 1 < len(segs) and segs[i + 1][1] == b_ and kind == 'normal':
             t1 = c['t0'] + segs[i + 1][1] / fpsf
         r_ = c['rect_a'] if kind == 'away' else c['rect_n']
-        out.append(dict(kind=kind, t0=t0, t1=t1, rect=r_, cap=c['cap_a'] if kind == 'away' else c['cap_n'],
+        out.append(dict(kind=kind, t0=t0, t1=t1, rect=r_, cap=c['cap_a'] if kind == 'away' else
+                        (None if c['pos'] == 'upper' else c['cap_n']),
                         cap_cx=(r_[0] + r_[2]) / 2.0, cap_w=(r_[2] - r_[0]) - 70, side=side))
     for i in range(1, len(out)):                  # overlap OUT frames: next one comes in while this one leaves
         if out[i]['t0'] - out[i - 1]['t1'] < 0.05:
@@ -5949,10 +6058,14 @@ def gfx_draw(P, img, t, out_i, bl, stats):
             shown.append((h, 99, (t - h['t1']) * fpsf / HDR_OUT_F))
     if shown and vis > 0.004:
         for h, kf, ou in shown:
-            draw_header(P, img, h, kf, ou, vis, bl, t, stats)
+            hv = vis * hdr_yield(P, h, t)                         # v9: steps back while an explainer needs the top
+            if hv > 0.02:
+                draw_header(P, img, h, kf, ou, hv, bl, t, stats)
     if pc is None:
         for c, s_ in card_shows(P, t):                            # carousel: the leaving one first
             draw_card_show(P, img, t, c, s_, bl, stats)
+        v9_draw(P, img, t, out_i, bl, stats)                      # v9 explainer (one at a time)
+        v9b_draw_nametag(P, img, t, bl, stats)                    # v9b name tag
 
 
 def _hdr_part(h, kf, lag, ou):
@@ -6072,10 +6185,22 @@ def draw_card_show(P, img, t, c, s_, bl, stats):
             reg2 = can[y0:y1, x0:x1]
             reg2[:] = sub + reg2 * (1 - sub[..., 3:4])
     # motion: swing in from the side with a 3D flip + spring; out to the other side
-    if ui < 1.0:                                                  # v8g: in from the LEFT (never through the
+    entry = c.get('entry', 'flip')
+    popk = 1.0
+    if entry == 'slide' and ui < 1.0:                             # v9: slides in from the left, no turn
+        off, roty = -(1 - ease_out(ui)) * 0.70 * W, 0.0
+    elif entry == 'pop' and ui < 1.0:                             # v9: scale-pop in place (never past its rect)
+        off, roty, popk = 0.0, 0.0, 0.55 + 0.45 * ease_out(ui)
+    elif ui < 1.0:                                                # v8g: in from the LEFT (never through the
         e = ease_out_back(ui, 1.9)                                # right-side button area); the spring is in
         off = -(1 - min(e, 1.0)) * 0.85 * W                       # the flip only, so it never overshoots right
         roty = -70.0 * (1 - e)
+    elif entry == 'pop':                                          # v9 pop out: shrinks + fades
+        q = ease_in(1 - uo) if uo < 1.0 else 0.0
+        off, roty, popk = 0.0, 0.0, 1.0 - 0.4 * q
+    elif entry == 'slide':
+        q = ease_in(1 - uo) if uo < 1.0 else 0.0
+        off, roty = -q * 0.30 * W, 0.0
     else:                                                         # out: flips away to the left and fades
         q = ease_in(1 - uo) if uo < 1.0 else 0.0
         off = -q * 0.30 * W
@@ -6089,7 +6214,7 @@ def draw_card_show(P, img, t, c, s_, bl, stats):
     ix0, iy0 = inner.min(0)
     ix1, iy1 = inner.max(0)
     iw, ih = max(1.0, ix1 - ix0), max(1.0, iy1 - iy0)
-    ks = min(1.0, cw / iw, ch / ih)                              # v8g: the turning card never grows past its
+    ks = min(1.0, cw / iw, ch / ih) * popk                       # v8g: the turning card never grows past its
     cx, cy = (r[0] + r[2]) / 2.0 + off, (r[1] + r[3]) / 2.0      # rectangle (face gap + 85 % line kept)
     Wt, Htt = can.shape[1], can.shape[0]
     scx, scy = cx - ((ix0 + ix1) / 2.0 - Wt / 2.0) * ks, cy - ((iy0 + iy1) / 2.0 - Htt / 2.0) * ks
@@ -6099,7 +6224,7 @@ def draw_card_show(P, img, t, c, s_, bl, stats):
     full = ui >= 1 and uo >= 1
     stats['gfx'].append((t, 'card' if full else 'card-move', br, os.path.basename(c['image'])))
     # pointer: a thin orange line + dot from the card to the side of the frame nearest him
-    if full and s_['kind'] == 'normal':
+    if full and s_['kind'] == 'normal' and c.get('pos') != 'upper':
         kf = (t - s_['t0']) * fpsf - CARD_IN_F
         pu = ease_out(clamp(kf / 6.0, 0, 1))
         rs = -side                                                # his side of the frame
@@ -6277,17 +6402,20 @@ def gfx_filter_spoken(P):
     P.visuals, P.bigwords = keep_v, keep_b
     if dropped:
         P.gfx_log.append('spoken extras left out: ' + '; '.join(dropped))
+    if getattr(P, 'exp_on', False):                                    # v9: one thing at a time, only his words
+        v9_filter_spoken(P)
 
 
 def gfx_setup(P, G):
     """after the cut: resolve times, build sprites, prepare cards / plan; zooms anchored at the top of the frame."""
     P.gfx_cap_h = cap_h('blk', P.cap_em) + 0.22 * P.cap_em + 32
     heads, cards = schedule_graphics(P, G)
+    v9_schedule(P, G)                                                   # v9 explainers (cards before them end first)
     for h in heads:
         gfx_build_header(h)
     for c in cards:
         gfx_prepare_card(P, c)
-    P.gfx_on = bool(heads or cards)
+    P.gfx_on = bool(heads or cards or getattr(P, 'exps', None))
     band = np.empty((H, W, 3), np.float32)
     band[:] = np.array(NAVY[::-1], np.float32)
     P.gfx_band = band.astype(np.uint8)
@@ -6344,16 +6472,22 @@ def gfx_prepare_layout(P, upright=None):
     P.gfx_ready = False
     gfx_limit_zones(P)
     cards_wide(P)
+    exp_wide(P)                                                           # v9: steady framing under an explainer
     if getattr(P, 'title_text', None):
         title_wide(P)
     P.gfx_ready = True
     if upright is not None:
         P.gfx_upright = upright
     gfx_layout_headers(P, P.gfx_upright)
-    for c in P.gfx_cards:
+    prev_pos, k_ = None, 0
+    for c in sorted(P.gfx_cards, key=lambda c: c['t0']):
         if c['kind'] == 'photo':
             c.pop('_fbox_pct', None)
+            c['entry'] = CARD_ENTRIES[k_ % len(CARD_ENTRIES)]           # v9: 3D flip / slide / scale-pop in turn
+            c['want_upper'] = getattr(P, 'exp_on', False) and prev_pos == 'lower'
             gfx_card_modes(P, c)
+            prev_pos = c.get('pos', 'lower')
+            k_ += 1
     P.gfx_wins = []
     if getattr(P, 'title_text', None):
         build_title(P)
@@ -6449,7 +6583,8 @@ def gfx_sheet(path):
     """review sheet: every line-icon, a one-line topic header and a TIP badge header (v8g)."""
     cols, cell = 8, 130
     Wd = max(W, cols * cell + 40)
-    im = Image.new('RGB', (Wd, 2 * cell + 60 + 420), NAVY)
+    nrow = (len(LINE_ICONS) + cols - 1) // cols                       # v9: 30 icons
+    im = Image.new('RGB', (Wd, nrow * cell + 60 + 420), NAVY)
     d = ImageDraw.Draw(im)
     for i, k in enumerate(LINE_ICONS):
         x, y = 20 + (i % cols) * cell, 20 + (i // cols) * cell
@@ -6463,7 +6598,7 @@ def gfx_sheet(path):
                            dict(headline='DECLUTTER FIRST', icon=None, tip=(1, 3)))):
         gfx_build_header(h)
         bl.blit(fr, h['seller'], h['seller_xy'][0], 20 + j * 200 - 0, 1.0, 'sheet')
-    im.paste(Image.fromarray(fr[..., ::-1]), (0, 2 * cell + 40))
+    im.paste(Image.fromarray(fr[..., ::-1]), (0, nrow * cell + 40))
     im.save(path)
     return len(LINE_ICONS)
 
@@ -6590,7 +6725,12 @@ def v8_checks(P, final, stats, line, log):
                 if h['headline'] == name and h['t0'] - 0.01 <= t < h['t1'] + 0.2:
                     vis_t[h.get('topic', name)] = vis_t.get(h.get('topic', name), 0) + 1
                     break
-    miss = [tp for tp, (n, _) in topics.items() if vis_t.get(tp, 0) < 0.5 * n
+    yf = {}
+    for h in P.gfx_heads:                                     # v9: stepped back for an explainer
+        for a_, b_ in h.get('yields', []):
+            yf[h.get('topic', h['headline'])] = yf.get(h.get('topic', h['headline']), 0) + \
+                max(0.0, min(b_, h['t1']) - max(a_, h['t0'])) * fpsf
+    miss = [tp for tp, (n, _) in topics.items() if vis_t.get(tp, 0) < 0.5 * (n - yf.get(tp, 0))
             - sum((min(c['t1'], 1e9) - c['t0']) * fpsf for c in P.gfx_cards if c['kind'] == 'plan')]
     line(not miss, 'a header is shown for every topic (%s)%s' % (', '.join('%s: %s %d/%d px' % (
         h['headline'], h['mode'], h['kem'], h['hem']) for h in P.gfx_heads), (' MISSING: ' + str(miss)) if miss else ''))
@@ -6929,7 +7069,9 @@ def v8h_extra_checks(P, final, stats, gfx_by_f, caps_f, tabs, luma, sharp_s, lin
     # 5 captions
     ems = [c['em'] for c in P.caps]
     tab_ems = [c2['em'] for c in P.caps for v in (c.get('_strip') or {}).values() for c2 in v]
-    cys = [((r[1] + r[3]) / 2.0) / H for i_, r in caps_f.items() if i_ not in tabs]
+    mv_ = getattr(P, 'cap_moved', [])                                # v9: moved just below an explainer
+    cys = [((r[1] + r[3]) / 2.0) / H for i_, r in caps_f.items() if i_ not in tabs
+           and not any(a_ - 1e-3 <= i_ / fpsf < b_ for a_, b_ in mv_)]
     orph = [c['text'] for c in P.caps if sum(cap_dw(P, q) for q in c['words']) <= 2 and not c.get('alone_ok')]
     txt = ' '.join(c['text'] for c in P.caps)
     bad_sp = [w for w in re.findall(r"[A-Za-z']+", txt) if w.lower() in UMESH - {'umesh'} or w.lower() == 'reality']
@@ -6937,7 +7079,7 @@ def v8h_extra_checks(P, final, stats, gfx_by_f, caps_f, tabs, luma, sharp_s, lin
     okc = (min(ems + tab_ems or [60]) >= 60 and (not cys or (min(cys) >= 0.74 - 1e-3 and max(cys) <= 0.80 + 1e-3))
            and not orph and not bad_sp and not hyph)
     line(okc, 'FINAL render: captions %d-%d px (tab %s px), centre %.1f-%.1f %% of the height (74-80 %%) or on the card '
-         'tab, no orphan (1-2 word) phrase, no hyphen, names spelled right%s' % (
+         'tab (or moved just below an explainer, v9), no orphan (1-2 word) phrase, no hyphen, names spelled right%s' % (
              min(ems or [0]), max(ems or [0]), ('%d-%d' % (min(tab_ems), max(tab_ems))) if tab_ems else '-',
              100 * min(cys or [0]), 100 * max(cys or [0]),
              ('; orphans %s spelling %s hyphens %s' % (orph[:4], bad_sp[:4], hyph[:4])) if not okc else ''))
@@ -6988,6 +7130,9 @@ def verify_final(P, final, stats, outdir, stem, line, log):
     want = set(range(0, nfr, max(1, int(round(0.5 * fpsf)))))
     want |= {i for i, items in gfx_by_f.items() if any(k in ('card', 'card-move', 'pointer') for k, _, _ in items)}
     want |= tabs
+    want |= {i for i, items in gfx_by_f.items() if any(k == 'explainer' for k, _, _ in items) and i % 2 == 0}
+    P.exp_face_final, P.exp_face_final_n = [], 0
+    P.exp_body_final = []
     for h in P.gfx_heads:
         f0, f1 = int(round(h['t0'] * fpsf)), int(round(h['t1'] * fpsf))
         want |= set(range(max(0, f0 - 4), f0 + HDR_IN_F + 5)) | set(range(max(0, f1 - 2), f1 + HDR_OUT_F + 3))
@@ -7038,6 +7183,15 @@ def verify_final(P, final, stats, outdir, stem, line, log):
             elif kind == 'pointer':
                 if face is not None and rect_hit(r, face):
                     fails['pointer_face'].append(round(t, 2))
+            elif kind == 'explainer':                               # v9: face found again on the final frame
+                P.exp_face_final_n += 1
+                if f is not None and rect_hit(r, face):
+                    P.exp_face_final.append((round(t, 2), name))
+                fpd = stats.get('exp_fp', {}).get(i)
+                if fpd is not None and not fpd[4] and not any(x[0] == round(t, 2) for x in P.exp_body_final):
+                    nb_ = v9c_final_body(P, fr, fpd, t)      # v9c: his body found again on the final frame
+                    if nb_ is not None:
+                        P.exp_body_final.append((round(t, 2), name, nb_))
             elif kind == 'header':
                 n_hdr += 1
                 if r[1] < IG_TOP * H:
@@ -7353,6 +7507,7 @@ def render(P, upright, out_video, stats):
                 stats['cover'] = a
             bl.blit(img, P.hookbox['sprite'], P.hookbox['rect'][0], P.hookbox['rect'][1], a, 'hook')
         P.clean_last = img.copy()
+        img = v9b_sticker(P, img, t, m, stats)                            # v9b: sticker pop (outline + pop)
         P.cur_mask = m if getattr(P, 'gfx_on', False) else None          # v8f: header behind his head
         if getattr(P, 'gfx_on', False):                                 # v8b: split frame under a photo card
             img = gfx_frame(P, img, t)
@@ -7574,6 +7729,7 @@ def plan_sfx(P):
             if any(cw == k or (k != 'call' and cw.startswith(k)) for k in keys):
                 cand.append((w['so'] + 0.02, kind, 'word "%s"' % w['w'].strip(',.?!'), pr))
                 break
+    cand += v9_sfx(P)                                       # v9: every explainer type its own sound
     cand.sort(key=lambda x: (x[3], x[0]))
     out = []
     for c in cand:
@@ -7628,7 +7784,8 @@ def build_audio(P, wav48, out_wav, work, stats):
     events = []
     if P.opt.sfx:                                           # v8i: word-triggered sound design
         bank = dict(click=sfx_click(), phone=sfx_phone(), ding=sfx_ding(), ching=sfx_ching(), pop=sfx_pop(),
-                    whoosh=sfx_whoosh(dur=0.30, seed=11, lo=180.0, hi=1800.0), riser=sfx_riser())
+                    whoosh=sfx_whoosh(dur=0.30, seed=11, lo=180.0, hi=1800.0), riser=sfx_riser(),
+                    hit=sfx_hit())                                           # v9: the 'dont' stamp
         P.sfx_plan = plan_sfx(P)
         for t, kind, why, pr in P.sfx_plan:
             events.append((kind, t, bank[kind], why))
@@ -7884,6 +8041,2810 @@ def load_photos(path):
     return out
 
 
+# ====================================================================================================================
+# v9 EXPLAINER DIRECTOR - the graphics EXPLAIN what he says (sound off), drawn in code, laid out per frame
+# ====================================================================================================================
+EXP_TYPES = ('flow', 'compare', 'checklist', 'dont', 'stack', 'trend')
+SB_CARD_TYPES = ('photo', 'plan', 'header', 'tip', 'hook', 'end')       # storyboard visuals made by the v8 parts
+EXP_EM_MIN, EXP_EM_MAX, EXP_EM_SELFIE = 48, 84, 64     # text size (px em at 1080 wide): never below 48
+EXP_D_MIN, EXP_D_MAX, EXP_HOLD = 2.0, 4.5, 1.9
+EXP_D_PREF = 2.6                                       # a single-part explainer stays ~2.6 s         # on screen 2.0-4.5 s, held ~1.7 s after the last part
+EXP_PART_LAG = 0.30                                    # every part on its word (within 0.3 s)
+EXP_PANEL_R = 20                                       # rounded 20 px panels
+EXP_POP_F, EXP_OUT_F = 7, 6                            # pop in (0.6 -> 106 -> 100 %), fade out
+EXP_FOLLOW_MAX = 70                                    # px the explainer may follow him
+EXP_GRID = 6                                           # layout grid cell (px)
+EXP_GAP_HEAD, EXP_GAP_CAP = 28, 16                     # px kept from his head / a caption / a header
+GREEN, RED = (0x2E, 0xAD, 0x5B), (0xE0, 0x3E, 0x3E)
+EXP_SFX = dict(flow='whoosh', compare='ding', checklist='click', dont='hit', stack='pop', trend='riser')
+EXP_SCREEN_OK = {'north', 'realty', 'umesh'}           # end-card words allowed although he may not say them
+EXP_TYPES = ('flow', 'compare', 'checklist', 'dont', 'stack', 'trend', 'tip', 'cta', 'map')
+EXP_FAR_EM, EXP_SELFIE_EM = (56, 84), (48, 68)          # v9c MEDIUM text (px em at 1080 wide): hard min, max
+EXP_FAR_EM_PREF, EXP_SELFIE_EM_PREF = 60, 52            # the size range: far 60-84 (never < 56), selfie 52-68 (never < 48)
+EXP_TIP_EM = (64, 80)                                   # tip panels 64-80 px
+EXP_FAR_ICON, EXP_SELFIE_ICON = (90, 130), (70, 100)    # icon sizes
+EXP_FAR_W, EXP_SELFIE_W, EXP_TIP_W, EXP_MAP_W = (0.35, 0.60), (0.40, 0.65), (0.0, 0.70), (0.60, 0.70)   # width / frame
+EXP_FAR_PANEL_W = 0.35                                  # far: at least 35 % of the frame wide
+EXP_MAX_W = 0.70                                        # nothing wider than 70 % of the frame (tip / map); others 60-65 %
+EXP_SIDE_W = (0.28, 0.45)                               # far: tall narrow layouts beside him (icon above text)
+EXP_FREE_AREA = 0.55                                    # far: at most 55 % of its free area
+EXP_MAP_AR = 16 / 9.0                                   # the map card is never wider than 16:9
+EXP_BODY_FACE = 0.15                                    # face < 15 % of the height: far framing - his body stays free
+EXP_POP_F, EXP_OUT_F = 8, 6                             # pop 85 -> 108 -> 100 % in 8 frames; fade out 6 frames
+EXP_GAP_HEAD = 16
+EXP_SFX = dict(flow='whoosh', compare='ding', checklist='click', dont='hit', stack='pop', trend='riser', tip='ding', cta='pop', map='whoosh')
+EXP_SCREEN_OK = {'north', 'realty', 'umesh', 'patel', 'where', 'every', 'journey', 'finds', 'home', 'openstreetmap', 'contributors', '0404', '748', '528', '©'}
+_EXP_SPR = {}
+_MAP = {}
+_ATTR = {}
+_BOARD = {}
+STICKER_D = 0.6
+_TAG = {}
+LABEL_ARTICLES = {'the', 'a', 'an'}
+LABEL_BAD_START = {'with', 'of', 'to', 'for', 'in', 'on', 'at', 'by', 'from', 'and', 'or', 'but', 'not', 'no', 'is', 'are'}
+LABEL_BAD_END = {'the', 'a', 'an', 'of', 'to', 'with', 'for', 'and', 'or', 'in', 'on', 'at', 'by', 'from', 'is', 'are', 'not', 'your', 'my', 'this', 'that'}
+LABEL_DROP = {'the', 'a', 'an', 'that', 'so', 'really', 'very'}
+
+
+def _pm_over(dst, src, x, y):
+    """premultiplied src over premultiplied dst (both float32 BGRA), clipped."""
+    h, w = src.shape[:2]
+    x, y = int(round(x)), int(round(y))
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(dst.shape[1], x + w), min(dst.shape[0], y + h)
+    if x1 <= x0 or y1 <= y0:
+        return
+    s = src[y0 - y:y1 - y, x0 - x:x1 - x]
+    d = dst[y0:y1, x0:x1]
+    d[:] = s + d * (1 - s[..., 3:4])
+
+
+def _pm_scaled(dst, src, cx, cy, sc, mul=1.0):
+    if mul <= 0.004 or sc <= 0.02:
+        return
+    if abs(sc - 1) > 1e-3:
+        src = cv2.resize(src, (max(1, int(round(src.shape[1] * sc))), max(1, int(round(src.shape[0] * sc)))),
+                         interpolation=cv2.INTER_LINEAR)
+    if mul < 0.999:
+        src = src * mul
+    _pm_over(dst, src, cx - src.shape[1] / 2.0, cy - src.shape[0] / 2.0)
+
+
+def _pop(k):
+    """frames since a part appeared -> (scale, alpha): 85 -> 108 -> 100 % in about 8 frames, alpha in 3 frames."""
+    if k < 0:
+        return 0.0, 0.0
+    if k < 5:
+        s = 0.85 + 0.23 * ease_out(k / 5.0)
+    elif k < EXP_POP_F:
+        s = 1.08 - 0.08 * ease_io((k - 5) / float(EXP_POP_F - 5))
+    else:
+        s = 1.0
+    return s, min(1.0, (k + 1) / 3.0)
+
+
+def exp_text_lines(text, em, narrow):
+    """<= 3 words; one line, or (narrow) two lines split at a space / after a hyphen with the smallest width."""
+    t = text.upper().strip()
+    f = font('blk', em)
+    opts = [[t]]
+    if narrow:
+        cuts = [i for i, c in enumerate(t) if c in ' -']
+        for i in cuts:
+            a, b = (t[:i + 1], t[i + 1:]) if t[i] == '-' else (t[:i], t[i + 1:])
+            if a.strip() and b.strip():
+                opts.append([a.strip(), b.strip()])
+    best = min(opts, key=lambda ls: max(f.getlength(x) for x in ls) + (0 if len(ls) == 1 else 1))
+    return best
+
+
+_EXP_SPR = {}
+
+
+def exp_panel(part, em, layout, nlines, icon_px=0, border=None, wfix=None, hfix=None, bg=True, align='center'):
+    """v9b node: white rounded 20 px panel, soft shadow, an orange line-icon (or a photo), his words in navy
+    Montserrat Black on 1-3 lines, a small orange accent under the words. Returns (pm sprite with margin M, info)."""
+    key = (part.get('text'), part.get('icon'), part.get('image'), em, layout, nlines, icon_px, border, wfix, hfix, bg,
+           align)
+    if key in _EXP_SPR:
+        return _EXP_SPR[key]
+    M = 26
+    f = font('blk', em)
+    ch = cap_h('blk', em)
+    lines = exp_lines(part['text'], em, nlines) if part.get('text') else []
+    lh = ch + 0.30 * em
+    tw_ = max([f.getlength(x) for x in lines] or [0])
+    th = (len(lines) * lh - 0.30 * em) if lines else 0
+    padx, pady = 0.40 * em, 0.30 * em
+    thumb = None
+    if part.get('image') and icon_px:
+        im = cv2.imread(part['image'])
+        if im is not None:
+            im, _ = crop_borders(im)
+            tw2, th2 = int(round(1.5 * icon_px)), int(icon_px)
+            h0, w0 = im.shape[:2]
+            sc = max(tw2 / float(w0), th2 / float(h0))
+            im = cv2.resize(im, (int(w0 * sc) + 1, int(h0 * sc) + 1), interpolation=cv2.INTER_AREA)
+            y_, x_ = (im.shape[0] - th2) // 2, (im.shape[1] - tw2) // 2
+            thumb = Image.fromarray(cv2.cvtColor(im[y_:y_ + th2, x_:x_ + tw2], cv2.COLOR_BGR2RGB))
+    ip = int(icon_px) if (part.get('icon') and thumb is None and icon_px) else 0
+    iw, ih = (thumb.size if thumb is not None else (ip, ip))
+    gap = 0.24 * em if (iw and lines) else 0
+    acc = 0.26 * em if (lines and bg) else 0
+    if layout == 'row':
+        pw = padx * 2 + iw + gap + tw_
+        ph = pady * 2 + max(ih, th + acc)
+    else:
+        pw = padx * 2 + max(iw, tw_)
+        ph = pady * 2 + ih + gap + th + acc
+    if wfix:
+        pw = max(pw, wfix)
+    if hfix:
+        ph = max(ph, hfix)
+    pw, ph = int(math.ceil(pw)), int(math.ceil(ph))
+    Wd, Hd = pw + 2 * M, ph + 2 * M
+    im = Image.new('RGBA', (Wd, Hd), (0, 0, 0, 0))
+    if bg:
+        m = Image.new('L', (Wd, Hd), 0)
+        ImageDraw.Draw(m).rounded_rectangle([M, M, M + pw - 1, M + ph - 1], EXP_PANEL_R, fill=255)
+        im = Image.alpha_composite(im, _soft_shadow(m, 14, 0.45, 8))
+        pn = Image.new('RGBA', (Wd, Hd), WHITE + (255,))
+        pn.putalpha(m)
+        im = Image.alpha_composite(im, pn)
+    d = ImageDraw.Draw(im)
+    if border:
+        bw_ = max(6, int(round(0.08 * em)))
+        d.rounded_rectangle([M, M, M + pw - 1, M + ph - 1], EXP_PANEL_R, outline=tuple(border) + (255,), width=bw_)
+    if layout == 'row':
+        cont_w = iw + gap + tw_
+        x0 = M + (pw - cont_w) / 2.0 if align == 'center' else M + padx
+        ix, iy = x0, M + (ph - acc - ih) / 2.0
+        tx0, ty0 = x0 + iw + gap, M + (ph - acc - th) / 2.0
+        tcx = None
+    else:
+        ix, iy = M + (pw - iw) / 2.0, M + (ph - acc - ih - gap - th) / 2.0
+        tx0, ty0 = None, iy + ih + gap
+        tcx = M + pw / 2.0
+    if thumb is not None:
+        tm = Image.new('L', thumb.size, 0)
+        ImageDraw.Draw(tm).rounded_rectangle([0, 0, thumb.size[0] - 1, thumb.size[1] - 1], 16, fill=255)
+        im.paste(thumb, (int(ix), int(iy)), tm)
+    elif ip:
+        im.alpha_composite(line_icon(part['icon'], ip, ORANGE, sw=8.0), (int(ix), int(iy)))
+    for j, ln in enumerate(lines):
+        yb = ty0 + j * lh + ch
+        if tcx is not None:
+            d.text((tcx, yb), ln, font=f, fill=NAVY + (255,), anchor='ms')
+        else:
+            d.text((tx0, yb), ln, font=f, fill=NAVY + (255,), anchor='ls')
+    if acc:
+        aw = min(0.36 * pw, 2.4 * em)
+        ay = M + ph - pady - acc * 0.55
+        d.rounded_rectangle([M + pw / 2.0 - aw / 2.0, ay, M + pw / 2.0 + aw / 2.0, ay + max(6, 0.08 * em)], 4,
+                            fill=ORANGE + (255,))
+    # content rectangle (words + icon) for the depth check
+    if layout == 'row':
+        crect = (ix - M, min(iy, ty0) - M, tx0 + tw_ - M, max(iy + ih, ty0 + th) - M)
+    else:
+        crect = (min(ix, tcx - tw_ / 2.0) - M, iy - M, max(ix + iw, tcx + tw_ / 2.0) - M, ty0 + th - M)
+    out = (pil_to_pm(im), dict(M=M, pw=pw, ph=ph, lines=lines, em=em, icon=ip, crect=crect))
+    _EXP_SPR[key] = out
+    if len(_EXP_SPR) > 500:
+        _EXP_SPR.pop(next(iter(_EXP_SPR)))
+    return out
+
+
+def _disc(d_px, rgb, glyph, ring=WHITE):
+    """round badge: coloured disc, white ring, white check / cross / digit / line-icon glyph (premultiplied)."""
+    key = ('disc', d_px, rgb, glyph, ring)
+    if key in _EXP_SPR:
+        return _EXP_SPR[key]
+    ss = 3
+    D = d_px * ss
+    pad = int(0.14 * D)
+    im = Image.new('RGBA', (D + 2 * pad, D + 2 * pad), (0, 0, 0, 0))
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).ellipse([pad, pad, pad + D, pad + D], fill=255)
+    im = Image.alpha_composite(im, _soft_shadow(m, 10 * ss, 0.45, 4 * ss))
+    d = ImageDraw.Draw(im)
+    d.ellipse([pad, pad, pad + D, pad + D], fill=tuple(ring) + (255,))
+    r_ = int(0.07 * D)
+    d.ellipse([pad + r_, pad + r_, pad + D - r_, pad + D - r_], fill=tuple(rgb) + (255,))
+    w_ = int(0.11 * D)
+    c = lambda x, y: (pad + x * D, pad + y * D)
+    if glyph == 'check':
+        d.line([c(0.27, 0.52), c(0.44, 0.68), c(0.74, 0.34)], fill=WHITE + (255,), width=w_, joint='curve')
+    elif glyph == 'cross':
+        d.line([c(0.32, 0.32), c(0.68, 0.68)], fill=WHITE + (255,), width=w_)
+        d.line([c(0.68, 0.32), c(0.32, 0.68)], fill=WHITE + (255,), width=w_)
+    elif glyph and re.fullmatch(r'\d+', glyph):
+        d.text((pad + D / 2.0, pad + D / 2.0 + 0.03 * D), glyph, font=font('blk', int(0.62 * D)), fill=WHITE + (255,),
+               anchor='mm')
+    elif glyph:
+        ic = line_icon(glyph, int(0.58 * D), WHITE, sw=8)
+        im.alpha_composite(ic, (int(pad + 0.21 * D), int(pad + 0.21 * D)))
+    im = im.resize((im.size[0] // ss, im.size[1] // ss), Image.LANCZOS)
+    out = pil_to_pm(im)
+    _EXP_SPR[key] = out
+    return out
+
+
+def _tile(part, T):
+    """stack item: white rounded square tile with a big orange icon."""
+    key = ('tile', part.get('icon') or part.get('tile_icon'), T)
+    if key in _EXP_SPR:
+        return _EXP_SPR[key]
+    M = 20
+    im = Image.new('RGBA', (T + 2 * M, T + 2 * M), (0, 0, 0, 0))
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([M, M, M + T - 1, M + T - 1], EXP_PANEL_R + 6, fill=255)
+    im = Image.alpha_composite(im, _soft_shadow(m, 12, 0.45, 7))
+    pn = Image.new('RGBA', im.size, WHITE + (255,))
+    pn.putalpha(m)
+    im = Image.alpha_composite(im, pn)
+    ip = int(0.70 * T)
+    im.alpha_composite(line_icon(part.get('icon') or part.get('tile_icon') or 'star', ip, ORANGE, sw=8.0),
+                       (M + (T - ip) // 2, M + (T - ip) // 2))
+    out = pil_to_pm(im)
+    _EXP_SPR[key] = out
+    return out
+
+
+def exp_variants(ex, selfie=False):
+    """layouts tried for a type: (orientation, node layout, max lines)."""
+    t = ex['type']
+    # v9c: 's' = swap (one panel / row at a time, the next swaps in on its word, the same place);
+    # 'v' + 'col' = the tall narrow layouts for a side area (icon above text, vertical flow, stacked compare)
+    if t == 'flow':
+        return [('h', 'row', 2), ('h', 'col', 2), ('h', 'col', 3), ('v', 'row', 1), ('v', 'row', 2), ('v', 'col', 2),
+                ('v', 'col', 3), ('s', 'row', 1), ('s', 'row', 2), ('s', 'col', 2), ('s', 'col', 3)]
+    if t == 'compare':
+        return [('h', 'col', 2), ('h', 'col', 3), ('v', 'row', 1), ('v', 'row', 2), ('v', 'col', 2), ('v', 'col', 3),
+                ('s', 'row', 1), ('s', 'row', 2), ('s', 'col', 2), ('s', 'col', 3)]
+    if t == 'checklist':                                    # the ticks carry it: icons optional
+        return [('v', 'row', 1), ('v', 'row', 2), ('v', 'row', 1, 'noicon'), ('v', 'row', 2, 'noicon'),
+                ('s', 'row', 1, 'noicon'), ('s', 'row', 2, 'noicon')]
+    if t == 'cta':
+        return [('v', 'row', 1), ('v', 'row', 2), ('v', 'col', 2), ('v', 'col', 3), ('s', 'row', 1), ('s', 'row', 2),
+                ('s', 'col', 2), ('s', 'col', 3)]
+    if t == 'dont':
+        return [('h', 'row', 1), ('h', 'row', 2), ('v', 'col', 2), ('v', 'col', 3), ('h', 'col', 2)]
+    if t == 'stack':
+        return [('v', 'row', 1), ('v', 'row', 2), ('v', 'col', 2), ('h', 'row', 2)]
+    if t == 'trend':
+        return [('h', 'row', 2), ('h', 'row', 3), ('v', 'row', 2), ('v', 'row', 3)]
+    if t == 'tip':
+        return [('h', 'row', 1), ('h', 'row', 2), ('h', 'row', 3), ('v', 'col', 2), ('v', 'col', 3)]
+    if t == 'map':                                          # v9c: never wider than 16:9
+        return [('h', 'card', 1.78), ('h', 'card', 1.6), ('h', 'card', 1.45)]
+    return [('h', 'row', 2)]
+
+
+def exp_geom(ex, em, var, rule='far', minw=0):
+    """v9b element layout of an explainer at text size em, a variant and a size rule ('far' / 'selfie').
+    minw: the explainer is made at least this wide (it fills its free area). -> dict(w, h, elems, ...)"""
+    orient, lay, nl = var[:3]
+    t = ex['type']
+    parts = ex['parts']
+    if len(var) > 3 and var[3] == 'noicon':
+        parts = [dict(p, icon=None, tile_icon=p.get('icon')) for p in parts]
+    S = exp_sizes(em, rule)
+    ic = S['icon']
+    els = []
+    A = max(64, int(1.0 * em))                               # arrow gap
+    minw = min(minw, EXP_MAX_W * W)
+
+    def panel(p, **kw):
+        return exp_panel(p, em, lay, nl, icon_px=ic, **kw)
+    if t in ('flow', 'compare'):
+        n = len(parts)
+        G = A if t == 'flow' else max(int(0.25 * em), 24)
+        pw0 = 0 if orient == 'h' else max(0, minw - (60 if t == 'compare' else 0))
+        sp = [panel(p) for p in parts]
+        swap = orient == 's'
+        if orient == 'h':
+            need = max(pw0, (minw - G * (n - 1)) / float(n) if minw else 0)
+            pw = max([i['pw'] for _, i in sp] + [need])
+            ph = max(i['ph'] for _, i in sp)
+            sp = [panel(p, wfix=pw, hfix=ph) for p in parts]
+        else:
+            pw = max([i['pw'] for _, i in sp] + [pw0, minw])
+            ph = max(i['ph'] for _, i in sp)
+            sp = [panel(p, wfix=pw, hfix=ph) for p in parts]
+        mg = int(0.35 * S['vstamp']) if t == 'compare' else 0
+        x = y = mg
+        for k, (s_, i) in enumerate(sp):
+            els.append(dict(kind='panel', part=k, spr=s_, cx=x + i['pw'] / 2.0, cy=y + i['ph'] / 2.0, pw=i['pw'],
+                            ph=i['ph'], M=i['M'], crect=i['crect'], swap=swap, nxt=(k + 1 if k + 1 < n else None)))
+            if swap:
+                continue                                         # v9c swap: every panel in the same place
+            if orient == 'h':
+                x += i['pw'] + G
+            else:
+                y += i['ph'] + G
+        if t == 'flow':
+            for k in (range(1, len(els)) if not swap else []):
+                a, b = els[k - 1], els[k]
+                if orient == 'h':
+                    p0, p1 = (a['cx'] + a['pw'] / 2.0 + 10, a['cy']), (b['cx'] - b['pw'] / 2.0 - 10, b['cy'])
+                else:
+                    p0, p1 = (a['cx'], a['cy'] + a['ph'] / 2.0 + 8), (b['cx'], b['cy'] - b['ph'] / 2.0 - 8)
+                els.append(dict(kind='arrow', part=k, p0=p0, p1=p1, sw=max(10, int(0.14 * em))))
+        else:
+            a, b = els[0], els[1]
+            dd = S['vstamp']
+            for k, e in enumerate((a, b)):
+                good = bool(parts[k].get('good')) or (k == 0 and not parts[k].get('bad') and
+                                                      not any(p.get('good') for p in parts))
+                e['good'] = good
+                els.append(dict(kind='verdict', part=k, spr=_disc(dd, GREEN if good else RED, 'check' if good else 'cross'),
+                                cx=e['cx'] + e['pw'] / 2.0 - 0.30 * dd, cy=e['cy'] - e['ph'] / 2.0 + 0.05 * dd,
+                                good=good, of=k, swap=swap, nxt=e['nxt']))
+    elif t in ('checklist', 'cta'):
+        f = font('blk', em)
+        ch = cap_h('blk', em)
+        cb = int(1.0 * em) if t == 'checklist' else S['icon']
+        ipx = (S['icon'] if t == 'checklist' and any(p.get('icon') for p in parts) else 0)
+        padx, pady = int(0.45 * em), int(0.35 * em)
+        gap_ = int(0.30 * em)
+        rows = []
+        for p in parts:
+            ls = exp_lines(p['text'], em, nl)
+            tw_ = max(f.getlength(x) for x in ls)
+            th = len(ls) * (ch + 0.30 * em) - 0.30 * em
+            rows.append((ls, tw_, th))
+        colm = lay == 'col'                                   # v9c tall narrow: the disc / box above the words
+        if colm:
+            ipx = 0
+            rh = [cb + gap_ + th + int(0.24 * em) for ls, tw_, th in rows]
+            pw = padx * 2 + int(max([r[1] for r in rows] + [cb]))
+        else:
+            rh = [max(cb, ipx, th) + int(0.24 * em) for ls, tw_, th in rows]
+            pw = padx * 2 + cb + gap_ + (ipx + gap_ if ipx else 0) + int(max(r[1] for r in rows))
+        pw = max(pw, minw)
+        rg = int(0.22 * em)
+        swap = orient == 's'
+        ph = pady * 2 + (max(rh) if swap else sum(rh) + rg * (len(rows) - 1))
+        bg, bi = exp_panel(dict(text=''), em, 'col', 1, wfix=pw, hfix=ph)
+        steps = None
+        if not swap and len(rows) > 1:                        # v9c: the panel grows row by row (no empty slot)
+            steps = []
+            for n_ in range(1, len(rows) + 1):
+                ph_ = int(pady * 2 + sum(rh[:n_]) + rg * (n_ - 1))
+                sp_, _ = exp_panel(dict(text=''), em, 'col', 1, wfix=pw, hfix=ph_)
+                steps.append((sp_, ph_ / 2.0 - ph / 2.0))
+        els.append(dict(kind='panel', part=0, spr=bg, cx=pw / 2.0, cy=ph / 2.0, pw=pw, ph=ph, M=bi['M'], static=True,
+                        crect=(0, 0, 0, 0), steps=steps))
+        y = pady
+        for k, (p, (ls, tw_, th), h_) in enumerate(zip(parts, rows, rh)):
+            cy = y + h_ / 2.0
+            spr = exp_panel(dict(text=p['text']), em, 'col', nl, bg=False)
+            if colm:                                          # disc on top, the words centred under it
+                yb = cy - h_ / 2.0 + int(0.12 * em)
+                e = dict(kind='row', part=k, spr=spr[0], inf=spr[1], x=(pw - tw_) / 2.0, cy=yb + cb + gap_ + th / 2.0,
+                         box=(pw / 2.0 - cb / 2.0, yb, pw / 2.0 + cb / 2.0, yb + cb), cta=(t == 'cta'), tw=tw_, swap=swap)
+            else:
+                x_t = padx + cb + gap_ + (ipx + gap_ if ipx else 0)
+                e = dict(kind='row', part=k, spr=spr[0], inf=spr[1], x=x_t, cy=cy,
+                         box=(padx, cy - cb / 2.0, padx + cb, cy + cb / 2.0), cta=(t == 'cta'), tw=tw_, swap=swap)
+            if t == 'cta':
+                gl = p.get('icon') or 'phone'
+                e['disc'] = _disc(cb, ORANGE, gl)
+                e['dcy'] = (e['box'][1] + e['box'][3]) / 2.0
+            elif ipx and p.get('icon'):
+                e['icon'] = pil_to_pm(line_icon(p['icon'], ipx, ORANGE, sw=8.0))
+                e['ix'] = padx + cb + gap_
+            els.append(e)
+            if not swap:
+                y += h_ + rg
+    elif t == 'dont':
+        a = parts[0]
+        sa, ia = exp_panel(a, em, lay, nl, icon_px=ic, wfix=minw if len(parts) == 1 or orient == 'v' else None)
+        sd = S['xstamp']
+        top = int(0.42 * sd)
+        e0 = dict(kind='panel', part=0, spr=sa, cx=ia['pw'] / 2.0, cy=top + ia['ph'] / 2.0, pw=ia['pw'], ph=ia['ph'],
+                  M=ia['M'], avoid=True, crect=ia['crect'])
+        els.append(e0)
+        w, h = ia['pw'] + int(0.30 * sd), top + ia['ph']
+        cr = ia['crect']
+        y_mid = e0['cy'] - ia['ph'] / 2.0 + (cr[1] + cr[3]) / 2.0
+        els.append(dict(kind='strike', part=0, p0=(e0['cx'] - ia['pw'] / 2.0 + 0.5 * ia['M'] + cr[0] - 6, y_mid),
+                        p1=(e0['cx'] - ia['pw'] / 2.0 + cr[2] + 6, y_mid), sw=max(14, int(0.16 * em))))
+        els.append(dict(kind='stamp', part=1 if len(parts) > 1 and parts[1].get('stamp') else 0,
+                        spr=_disc(sd, RED, 'cross'), cx=e0['cx'] + ia['pw'] / 2.0 - 0.15 * sd, cy=top + 0.05 * sd))
+        ins = [k for k, p in enumerate(parts) if k and not p.get('stamp')]
+        if ins:
+            k = ins[0]
+            sb, ib = exp_panel(parts[k], em, lay, nl, icon_px=ic, border=ORANGE)
+            if orient == 'h':
+                x1 = w + A
+                els.append(dict(kind='panel', part=k, spr=sb, cx=x1 + ib['pw'] / 2.0, cy=e0['cy'], pw=ib['pw'],
+                                ph=ib['ph'], M=ib['M'], crect=ib['crect']))
+                els.append(dict(kind='arrow', part=k, p0=(w + 4, e0['cy']), p1=(x1 - 10, e0['cy']), sw=max(10, int(0.14 * em))))
+            else:
+                y1 = h + A
+                els.append(dict(kind='panel', part=k, spr=sb, cx=e0['cx'], cy=y1 + ib['ph'] / 2.0, pw=ib['pw'],
+                                ph=ib['ph'], M=ib['M'], crect=ib['crect']))
+                els.append(dict(kind='arrow', part=k, p0=(e0['cx'], h + 6), p1=(e0['cx'], y1 - 8), sw=max(10, int(0.14 * em))))
+    elif t == 'stack':
+        it = next((p for p in parts if p.get('items')), parts[-1])
+        n = int(it.get('count') or 3)
+        T = S['tile']
+        gap = int(0.22 * T)
+        rw = n * T + (n - 1) * gap
+        drop = int(0.18 * T)
+        lab = [k for k, p in enumerate(parts) if p.get('text')]
+        sps = [(k, exp_panel(dict(text=parts[k]['text']) if parts[k] is it else parts[k], em, lay, nl, icon_px=ic,
+                             wfix=minw if orient == 'v' else None)) for k in lab]
+        if orient == 'v':
+            w = max([rw, minw] + [i['pw'] for _, (s_, i) in sps])
+            y = drop
+            for q in range(n):
+                els.append(dict(kind='tile', part=parts.index(it), q=q, spr=_tile(it, T),
+                                cx=(w - rw) / 2.0 + q * (T + gap) + T / 2.0, cy=y + T / 2.0, T=T))
+            y += T + int(0.25 * em)
+            for k, (s_, i) in sps:
+                els.append(dict(kind='panel', part=k, spr=s_, cx=w / 2.0, cy=y + i['ph'] / 2.0, pw=i['pw'], ph=i['ph'],
+                                M=i['M'], crect=i['crect']))
+                y += i['ph'] + int(0.2 * em)
+        else:
+            x = 0
+            ph_ = max([T] + [i['ph'] for _, (s_, i) in sps])
+            for k, (s_, i) in sps:
+                els.append(dict(kind='panel', part=k, spr=s_, cx=x + i['pw'] / 2.0, cy=drop + ph_ / 2.0, pw=i['pw'],
+                                ph=i['ph'], M=i['M'], crect=i['crect']))
+                x += i['pw'] + int(0.35 * em)
+            for q in range(n):
+                els.append(dict(kind='tile', part=parts.index(it), q=q, spr=_tile(it, T), cx=x + q * (T + gap) + T / 2.0,
+                                cy=drop + ph_ / 2.0, T=T))
+    elif t == 'trend':                                      # a real chart panel: chart + his words beside it
+        f = font('blk', em)
+        ch = cap_h('blk', em)
+        lab = [k for k, p in enumerate(parts) if p.get('text')]
+        lines = [(k, exp_lines(parts[k]['text'], em, nl)) for k in lab]
+        lh = ch + 0.30 * em
+        tws = [max(f.getlength(x) for x in ls) for k, ls in lines]
+        lab_h = sum(len(ls) * lh - 0.30 * em for k, ls in lines) + 0.45 * em * (len(lines) - 1)
+        pad = int(0.42 * em)
+        chh = max(S['chart_h'] - 2 * pad, lab_h, 2.4 * em)
+        lab_w = max(tws or [0])
+        if orient == 'h':
+            cw_ = max(3.6 * em, minw - 3 * pad - lab_w)
+            pw, ph = int(cw_ + lab_w + 3 * pad), int(chh + 2 * pad)
+            gx0, gy0 = pad, pad
+            lx0, ly0 = 2 * pad + cw_, (ph - lab_h) / 2.0
+        else:
+            cw_ = max(lab_w, 3.6 * em, minw - 2 * pad)
+            pw, ph = int(cw_ + 2 * pad), int(chh + lab_h + 3 * pad)
+            gx0, gy0 = pad, pad
+            lx0, ly0 = pad, 2 * pad + chh
+        bg, bi = exp_panel(dict(text=''), em, 'col', 1, wfix=pw, hfix=ph)
+        els.append(dict(kind='panel', part=0, spr=bg, cx=pw / 2.0, cy=ph / 2.0, pw=pw, ph=ph, M=bi['M'], static=True,
+                        crect=(0, 0, 0, 0)))
+        up = ex.get('dir', 'up') != 'down'
+        ys = [0.86, 0.66, 0.72, 0.40, 0.10] if up else [0.10, 0.34, 0.26, 0.58, 0.88]
+        pts = [(gx0 + cw_ * (0.05 + 0.88 * q / 4.0), gy0 + chh * yy) for q, yy in enumerate(ys)]
+        els.append(dict(kind='chart', part=0, pts=pts, grid=(gx0, gy0, gx0 + cw_, gy0 + chh), up=up, sw=13,
+                        rider=_disc(int(max(70, 0.95 * em)), GREEN if up else RED, 'house')))
+        y = ly0
+        for (k, ls), tw_ in zip(lines, tws):
+            spr = exp_panel(dict(text=parts[k]['text']), em, 'col', nl, bg=False)
+            hh = len(ls) * lh - 0.30 * em
+            els.append(dict(kind='text', part=k, spr=spr[0], inf=spr[1], cx=lx0 + tw_ / 2.0, cy=y + hh / 2.0))
+            y += hh + 0.45 * em
+    elif t == 'tip':                                         # the TIP number badge + his words
+        bad = next((p for p in parts if p.get('n')), parts[0])
+        lab = [p for p in parts if p.get('text') and not re.fullmatch(r'\d+', p['text'].strip())]
+        D = S['disc']
+        kb, kl = parts.index(bad), (parts.index(lab[0]) if lab else 0)
+        sl, il = exp_panel(lab[0] if lab else dict(text=''), em, 'col', nl, icon_px=0)
+        if orient == 'h':
+            need = max(0, minw - D - int(0.25 * em))
+            if need > il['pw']:
+                sl, il = exp_panel(lab[0], em, 'col', nl, icon_px=0, wfix=need)
+            h = max(D, il['ph'])
+            dsc = dict(kind='disc', part=kb, spr=_disc(D, ORANGE, str(bad.get('n'))), cx=D / 2.0, cy=h / 2.0)
+            pnl = dict(kind='panel', part=kl, spr=sl, cx=D + 0.25 * em + il['pw'] / 2.0, cy=h / 2.0, pw=il['pw'],
+                       ph=il['ph'], M=il['M'], crect=il['crect'])
+        else:
+            dsc = dict(kind='disc', part=kb, spr=_disc(D, ORANGE, str(bad.get('n'))), cx=il['pw'] / 2.0, cy=D / 2.0)
+            pnl = dict(kind='panel', part=kl, spr=sl, cx=il['pw'] / 2.0, cy=D + 0.2 * em + il['ph'] / 2.0,
+                       pw=il['pw'], ph=il['ph'], M=il['M'], crect=il['crect'])
+        if lab:                                                  # v9c: the panel grows out of the badge (no empty box)
+            pnl['grow'] = (dsc['cx'] - pnl['cx'], dsc['cy'] - pnl['cy'])
+            els.append(pnl)
+        els.append(dsc)                                          # the badge on top
+    elif t == 'map':
+        ar = float(nl)
+        cw = clamp(max(minw, EXP_MAP_W[0] * W), EXP_MAP_W[0] * W, EXP_MAP_W[1] * W)   # v9c: 60-70 % of the width
+        chh = cw / ar
+        els.append(dict(kind='map', part=0, cx=cw / 2.0, cy=chh / 2.0, cw=int(cw), ch=int(chh), em=em))
+    # bounding box (panels incl. ~16 px of shadow); shift so it starts at (0, 0)
+    xs, ys_ = [0], [0]
+    for e in els:
+        if e['kind'] == 'panel':
+            xs += [e['cx'] - e['pw'] / 2.0 - 16, e['cx'] + e['pw'] / 2.0 + 16]
+            ys_ += [e['cy'] - e['ph'] / 2.0 - 12, e['cy'] + e['ph'] / 2.0 + 22]
+        elif e['kind'] in ('disc', 'verdict', 'stamp', 'tile'):
+            r_ = e['spr'].shape[0] / 2.0
+            xs += [e['cx'] - r_, e['cx'] + r_]
+            ys_ += [e['cy'] - r_, e['cy'] + r_]
+        elif e['kind'] == 'map':
+            xs += [e['cx'] - e['cw'] / 2.0 - 16, e['cx'] + e['cw'] / 2.0 + 16]
+            ys_ += [e['cy'] - e['ch'] / 2.0 - 6, e['cy'] + e['ch'] / 2.0 + 8]   # v9c: a tight box (soft shadow)
+    ox, oy = -min(xs), -min(ys_)
+    for e in els:
+        for k_ in ('cx', 'x', 'ix'):
+            if k_ in e:
+                e[k_] += ox
+        if 'cy' in e:
+            e['cy'] += oy
+        for k_ in ('p0', 'p1'):
+            if k_ in e:
+                e[k_] = (e[k_][0] + ox, e[k_][1] + oy)
+        if 'box' in e:
+            b = e['box']
+            e['box'] = (b[0] + ox, b[1] + oy, b[2] + ox, b[3] + oy)
+        if 'pts' in e:
+            e['pts'] = [(x_ + ox, y_ + oy) for x_, y_ in e['pts']]
+            g = e['grid']
+            e['grid'] = (g[0] + ox, g[1] + oy, g[2] + ox, g[3] + oy)
+    Wb, Hb = max(xs) - min(xs), max(ys_) - min(ys_)
+    # the visible width (panels only, no shadow) for the size rules
+    vis = [e for e in els if e['kind'] in ('panel', 'map', 'tile', 'disc')]
+    vx0 = min([e['cx'] - (e.get('pw') or e.get('cw') or e['spr'].shape[1] * 0.8) / 2.0 for e in vis] or [0])
+    vx1 = max([e['cx'] + (e.get('pw') or e.get('cw') or e['spr'].shape[1] * 0.8) / 2.0 for e in vis] or [0])
+    return dict(w=int(math.ceil(Wb)), h=int(math.ceil(Hb)), elems=els, em=em, var=var, rule=rule, sizes=S,
+                vis_w=vx1 - vx0, icon=(S['icon'] if t in ('flow', 'compare', 'dont', 'cta') or
+                                       (t == 'checklist' and any(p.get('icon') for p in parts)) or
+                                       (t == 'stack') else 0), tile=S['tile'] if t == 'stack' else 0)
+
+
+def _sb_cells(line):
+    s = line.strip()
+    if not s.startswith('|'):
+        return None
+    cells = [c.strip() for c in s.strip('|').split('|')]
+    return cells
+
+
+def parse_part(txt):
+    """'WELL-PRESENTED {sparkle} @well-presented <photo.jpg> [good] x3 [up] [stamp] [items]' -> part dict."""
+    p = dict(raw=txt)
+    m = re.search(r'\{([a-z\-]+)\}', txt)
+    if m:
+        p['icon'] = m.group(1)
+    m = re.search(r'@([^{}<>\[\]]+?)(?=\s*(?:\{|<|\[|\bx\d+\b|$))', txt)
+    if m:
+        p['at'] = m.group(1).strip()
+    m = re.search(r'<([^>]+)>', txt)
+    if m:
+        p['image'] = m.group(1).strip()
+    m = re.search(r'\bx(\d+)\b', txt)
+    if m:
+        p['count'] = int(m.group(1))
+    m = re.search(r'\[n(\d+)\]', txt)
+    if m:
+        p['n'] = int(m.group(1))
+    for fl in ('good', 'bad', 'up', 'down', 'stamp', 'items'):
+        if re.search(r'\[%s\]' % fl, txt):
+            p[fl] = True
+    t = re.sub(r'\{[^}]*\}|<[^>]*>|\[[^\]]*\]|\bx\d+\b', '', txt)
+    t = re.sub(r'@.*$', '', t).strip()
+    p['text'] = t
+    return p
+
+
+def read_storyboard(path):
+    """storyboard.md table: | time | his exact words | the idea in plain words | visual type | words on screen |
+    position | why this helps a viewer |  - 'words on screen' holds the parts, separated by ' ; '."""
+    rows = []
+    for ln in open(path, encoding='utf-8'):
+        c = _sb_cells(ln)
+        if not c or len(c) < 7:
+            continue
+        if c[0].lower().startswith('time') or set(c[0]) <= set('-: '):
+            continue
+        typ = c[3].strip().lower()
+        rows.append(dict(time=c[0], words=c[1], idea=c[2], type=typ, screen=c[4], position=c[5], why=c[6],
+                         parts=[parse_part(x) for x in c[4].split(' ; ') if x.strip()] if typ in EXP_TYPES + ('photo',)
+                         else []))
+    for r in rows:
+        if r['type'] == 'map':
+            for p in r['parts']:
+                p['suburb'] = p.get('suburb') or p['text'].title()
+    return rows
+
+
+def storyboard_to_items(rows, base):
+    """storyboard choices -> plan.json items (explainer types; photo cards; card rows are checked against the plan)."""
+    items = []
+    for r in rows:
+        if r['type'] in EXP_TYPES:
+            it = dict(type=r['type'], start=r['words'], idea=r['idea'], why=r['why'], position=r['position'],
+                      parts=[{k: v for k, v in p.items() if k != 'raw'} for p in r['parts']], sb=True)
+            if r['type'] == 'trend':
+                it['dir'] = 'down' if any(p.get('down') for p in r['parts']) else 'up'
+            for p in it['parts']:
+                if p.get('image') and not os.path.isabs(p['image']):
+                    p['image'] = os.path.join(base, p['image'])
+            items.append(it)
+        elif r['type'] == 'photo':
+            for p in r['parts']:
+                if p.get('image'):
+                    items.append(dict(type='photo', start=p.get('at') or r['words'], image=p['image'],
+                                      label=dict(text=p['text'], icon=p.get('icon')) if p.get('text') else None,
+                                      sb=True))
+    return items
+
+
+def _find_from(P, phrase, k0=0):
+    """phrase he says -> (first word index, last word index) in P.words at or after word k0 ("#n" = n-th time)."""
+    occ = 1
+    m = re.match(r'^(.*)#(\d+)$', phrase.strip())
+    if m:
+        phrase, occ = m.group(1), int(m.group(2))
+    target = _wcore(phrase)
+    if not target:
+        return None
+    cores = [_wcore(w['w']) for w in P.words]
+    starts, s_ = [], ''
+    for c_ in cores:
+        starts.append(len(s_))
+        s_ += c_
+    pos = starts[k0] if k0 < len(starts) else len(s_)
+    found = 0
+    while True:
+        k = s_.find(target, pos)
+        if k < 0:
+            return None
+        if k in starts:
+            found += 1
+            if found == occ:
+                i = starts.index(k)
+                j = max(q for q in range(len(starts)) if starts[q] < k + len(target))
+                return i, j
+        pos = k + 1
+
+
+def v9_schedule(P, G):
+    """explainer items -> output times. Each part on its own word; the explainer starts on its first part's word,
+    stays 2.0-4.5 s, never overlaps a photo card / floor plan (cards before it end earlier, never < 2.0 s)."""
+    fpsf = float(P.fps)
+    P.exps, P.exp_log, P.exp_skipped = [], [], []
+    if not getattr(P, 'exp_on', False):
+        return
+    items = list(G['items'])
+    A = map_assets()                                          # v9b: a suburb he names in darwin_map.json -> a map
+    have = {(p.get('suburb') or p.get('text', '')).lower() for it in items if it['type'] == 'map' for p in it['parts']}
+    if A.get('sub'):
+        for nm in A['sub']:
+            if nm.lower() in have:
+                continue
+            ws = nm.split()
+            for k in range(len(P.words) - len(ws) + 1):
+                seg = [P.words[k + j]['w'].strip(',.?!') for j in range(len(ws))]
+                if [x.lower() for x in seg] == [x.lower() for x in ws] and \
+                        (seg[0][:1].isupper() and (nm.lower() not in COMMON_SUBURB_WORDS or
+                                                   (k and core(P.words[k - 1]['w']) in ('in', 'at', 'of')))):
+                    items.append(dict(type='map', start=' '.join(seg), parts=[dict(text=' '.join(seg).upper(),
+                                                                                    suburb=nm, at=' '.join(seg))],
+                                      idx=len(items), auto=True))
+                    P.exp_log.append('map: he names %s at %.2fs -> map card' % (nm, P.words[k]['so']))
+                    break
+    for it in items:
+        if it['type'] not in EXP_TYPES:
+            continue
+        name = '%s "%s"' % (it['type'], ' / '.join(p.get('text', '') for p in it['parts']))
+        a = _find_from(P, str(it['start']))
+        if a is None:
+            P.exp_skipped.append((it, 'his words "%s" not found in the take used' % it['start']))
+            continue
+        k0 = a[0]
+        parts, bad = [], None
+        kk = k0
+        for p in it['parts']:
+            ph = p.get('at') or p.get('text', '')
+            ij = _find_from(P, ph, kk) if ph else None
+            if ij is None and ph:
+                ij = _find_from(P, ph, k0)
+            if ij is None:
+                bad = 'part "%s": "%s" not said after "%s"' % (p.get('text'), ph, it['start'])
+                break
+            q = dict(p)
+            q['k'] = ij[0]
+            q['t_word'] = P.words[ij[0]]['so']
+            parts.append(q)
+            kk = ij[0]
+        if bad:
+            P.exp_skipped.append((it, bad))
+            continue
+        if any(it['parts'][j].get('text') and len(it['parts'][j]['text'].split()) > 4 for j in range(len(parts))):
+            P.exp_skipped.append((it, 'more than 4 words in a box'))
+            continue
+        tw0 = min(q['t_word'] for q in parts)
+        t0 = max(0.0, tw0 - 1.0 / fpsf)
+        for q in parts:
+            q['t'] = max(t0, q['t_word'] - 1.0 / fpsf)
+        last = max(q['t'] for q in parts)
+        t1 = min(max(t0 + EXP_D_PREF, last + EXP_HOLD), t0 + EXP_D_MAX)
+        ex = dict(item=it, type=it['type'], parts=parts, t0=t0, t1=t1, name=name, dir=it.get('dir', 'up'),
+                  idx=len(P.exps))
+        if it['type'] == 'map':                              # v9c: the map is up 2.5-3.5 s
+            ex['t1'] = t1 = min(max(t1, t0 + 2.5), t0 + 3.5)
+        if it['type'] == 'compare':
+            ex['t_verdict'] = min(max(last + 0.55, t1 - 1.0), t1 - 0.45)
+        if it['type'] == 'dont':
+            sp = [q for q in parts if q.get('stamp')]
+            ex['t_cross'] = parts[0]['t'] + 0.12
+            ex['t_stamp'] = sp[0]['t'] if sp else parts[0]['t'] + 0.75
+            t1 = max(t1, ex['t_stamp'] + 1.0)
+            ex['t1'] = min(t1, t0 + EXP_D_MAX)
+        for q in parts:                                      # stack: the items drop one by one on his next words
+            if it['type'] == 'stack' and (q.get('items') or q is parts[-1]):
+                n_ = int(q.get('count') or 3)
+                ts_, kk_ = [q['t']], q['k']
+                while len(ts_) < n_:
+                    kk_ += 1
+                    if kk_ < len(P.words) and P.words[kk_]['so'] >= ts_[-1] + 0.4:
+                        ts_.append(P.words[kk_]['so'] - 1.0 / fpsf)
+                    elif kk_ >= len(P.words) or P.words[kk_]['so'] > ts_[0] + 1.6:
+                        ts_.append(ts_[-1] + 0.4)
+                q['item_t'] = ts_[:n_]
+        for k in range(1, len(parts)):                       # beat: the arrow / empty box of the next part
+            gap = parts[k]['t'] - parts[k - 1]['t']           # comes halfway through a long wait
+            if gap > 2.2 and it['type'] in ('flow', 'checklist', 'dont'):
+                parts[k]['beat'] = parts[k - 1]['t'] + gap / 2.0
+        if last - t0 > EXP_D_MAX - 0.6:
+            P.exp_skipped.append((it, 'its parts span %.1f s (> %.1f s on screen)' % (last - t0, EXP_D_MAX)))
+            continue
+        P.exps.append(ex)
+    P.exps.sort(key=lambda e: e['t0'])
+    keep = []
+    for ex in P.exps:                                        # one explainer at a time; the earlier one ends first
+        if keep and keep[-1]['t1'] > ex['t0'] - 0.05:
+            pv = keep[-1]
+            need = pv['t0'] + EXP_D_MIN + 0.05 - ex['t0']
+            if 0 < need <= 0.25:                                 # start a few frames after its word (<= 0.3 s)
+                ex['t0'] += need
+                for q in ex['parts']:
+                    q['t'] = max(q['t'], ex['t0'])
+                if 't_cross' in ex:
+                    ex['t_cross'] = max(ex['t_cross'], ex['t0'] + 0.12)
+            if ex['t0'] - 0.05 - pv['t0'] >= EXP_D_MIN - 1e-6 and max(q['t'] for q in pv['parts']) < ex['t0'] - 0.5:
+                pv['t1'] = ex['t0'] - 0.05
+                if 't_verdict' in pv:
+                    pv['t_verdict'] = min(pv['t_verdict'], pv['t1'] - 0.45)
+            else:
+                P.exp_skipped.append((ex['item'], 'starts %.2fs, before "%s" can be up 2.0 s' % (ex['t0'], pv['name'])))
+                continue
+        keep.append(ex)
+    P.exps = keep
+    for ex in P.exps:                                        # never over a photo card / the floor plan
+        ex['t1'] = min(ex['t1'], P.speech_end - 0.05)
+        for c in P.gfx_cards:
+            if c['t0'] < ex['t1'] and c['t1'] > ex['t0']:
+                need = c['t0'] + CARD_MIN_ON + 0.2 + 0.05 - ex['t0']
+                if c['t0'] < ex['t0'] and 0 < need <= 0.25 and min(q['t_word'] for q in ex['parts']) + 0.28 >= ex['t0'] + need:
+                    ex['t0'] += need                                 # starts a few frames after its word
+                    for q in ex['parts']:
+                        q['t'] = max(q['t'], ex['t0'])
+                    for k_ in ('t_cross', 't_stamp'):
+                        if k_ in ex:
+                            ex[k_] = max(ex[k_], ex['t0'] + 0.12)
+                if c['t0'] < ex['t0']:
+                    c['t1'] = max(c['t0'] + CARD_MIN_ON + 0.2, ex['t0'] - 0.05)
+                    if c['t1'] > ex['t0'] - 0.05:
+                        ex['clash'] = 'card %s %.2fs needs >= 2.0 s, explainer at %.2fs' % (
+                            os.path.basename(c['image']), c['t0'], ex['t0'])
+                else:
+                    ex['t1'] = min(ex['t1'], c['t0'] - 0.05)
+    bad = [ex for ex in P.exps if ex.get('clash') or ex['t1'] - ex['t0'] < EXP_D_MIN - 1e-6]
+    for ex in bad:
+        P.exp_skipped.append((ex['item'], 'no 2.0 s free of a photo card / the floor plan (%s)' % ex.get('clash', '')))
+    P.exps = [ex for ex in P.exps if ex not in bad]
+    for k, ex in enumerate(P.exps):
+        ex['idx'] = k
+
+
+def exp_busy(P, pad=0.0):
+    return [(ex['t0'] - pad, ex['t1'] + pad) for ex in getattr(P, 'exps', [])]
+
+
+def exp_wide(P):
+    """no zoom change under an explainer: the framing stays as filmed (WIDE) - the most room, a steady layout."""
+    if not getattr(P, 'exps', None):
+        return False
+    changed = False
+    for ex in P.exps:
+        a, b = ex['t0'] - 0.1, ex['t1'] + 0.1
+        new = []
+        for z in P.zones:
+            if z['t1'] <= a or z['t0'] >= b or (z['z'] <= 1.0 + 1e-3 and not z.get('shift')):
+                new.append(z)
+                continue
+            aa, bb = max(z['t0'], a), min(z['t1'], b)
+            if aa - z['t0'] < 0.3:
+                aa = z['t0']
+            if z['t1'] - bb < 0.3:
+                bb = z['t1']
+            if aa > z['t0']:
+                new.append(dict(z, t0=z['t0'], t1=aa))
+            new.append(dict(z, t0=aa, t1=bb, z=1.0, level='WIDE', shift=0.0))
+            if bb < z['t1']:
+                new.append(dict(z, t0=bb, t1=z['t1']))
+            changed = True
+        P.zones = new
+    if changed:
+        merged = []
+        for z in P.zones:
+            if merged and abs(merged[-1]['z'] - z['z']) < 1e-3 and abs(merged[-1].get('shift', 0) - z.get('shift', 0)) < 1:
+                merged[-1]['t1'] = z['t1']
+            else:
+                merged.append(z)
+        P.zones = merged
+        refresh_crops(P)
+    return changed
+
+
+def exp_masks(P, upright, need):
+    """person masks (grid 180x320, True = him) of the output frames 'need' (same framing as the render)."""
+    out = {}
+    seg = Segmenter()
+    if not seg.ok:
+        return out
+    lut, _ = P.grade
+    rd = FrameReader(upright, (360, 640))
+    seg_i, src_i, out_i = 0, 0, 0
+    segs = P.tl.segs
+    last = max(need) if need else -1
+    try:
+        while seg_i < len(segs) and out_i <= last:
+            fr = rd.read()
+            if fr is None:
+                break
+            fa, fb = segs[seg_i]
+            if src_i >= fa:
+                if out_i in need:
+                    t = out_i / float(P.fps)
+                    seg.reset()
+                    Mb, _ = xforms(P, t)
+                    Ms = Mb.copy()
+                    Ms[:, 2] /= 3.0
+                    img = cv2.LUT(cv2.warpAffine(fr, Ms, (360, 640), flags=cv2.INTER_LINEAR,
+                                                 borderMode=cv2.BORDER_REFLECT_101), lut)
+                    m = seg(img) > 0.45
+                    out[out_i] = cv2.resize(m.astype(np.uint8), (180, 320), interpolation=cv2.INTER_NEAREST) > 0
+                out_i += 1
+                if src_i + 1 >= fb:
+                    seg_i += 1
+            src_i += 1
+    finally:
+        rd.close()
+        seg.close()
+    return out
+
+
+def _head_rect(f, gap=EXP_GAP_HEAD):
+    w_, h_ = f[2] - f[0], f[3] - f[1]
+    return (f[0] - 0.16 * w_ - gap, f[1] - 0.12 * h_ - gap, f[2] + 0.16 * w_ + gap, f[3] + 0.05 * h_ + gap)
+
+
+def _grid_rect(B, r, val=True):
+    g = EXP_GRID
+    x0, y0 = int(max(0, math.floor(r[0] / g))), int(max(0, math.floor(r[1] / g)))
+    x1, y1 = int(min(B.shape[1], math.ceil(r[2] / g))), int(min(B.shape[0], math.ceil(r[3] / g)))
+    if x1 > x0 and y1 > y0:
+        B[y0:y1, x0:x1] = val
+
+
+def _shift_grid(m, dx, dy):
+    """shift a bool grid by (dx, dy) cells (content moves by +dx, +dy)."""
+    out = np.zeros_like(m)
+    hh, ww = m.shape
+    xs0, xs1 = max(0, -dx), min(ww, ww - dx)
+    ys0, ys1 = max(0, -dy), min(hh, hh - dy)
+    if xs1 > xs0 and ys1 > ys0:
+        out[ys0 + dy:ys1 + dy, xs0 + dx:xs1 + dx] = m[ys0:ys1, xs0:xs1]
+    return out
+
+
+def _fits(B, wc, hc):
+    """top-left cells where a wc x hc box is free in B (True = blocked)."""
+    hh, ww = B.shape
+    if wc > ww or hc > hh:
+        return np.zeros((0, 2), int)
+    I = np.zeros((hh + 1, ww + 1), np.int32)
+    I[1:, 1:] = np.cumsum(np.cumsum(B.astype(np.int32), 0), 1)
+    S = I[hc:, wc:] - I[:-hc, wc:] - I[hc:, :-wc] + I[:-hc, :-wc]
+    ys, xs = np.where(S == 0)
+    return np.stack([xs, ys], 1)
+
+
+def v9_layout(P, upright):
+    """C. AUTO LAYOUT: per explainer, the free areas (his person mask + face box of every frame it is up, moved by the
+    follow offset; captions, headers, hook / title; Instagram safe zones) -> the biggest size (text >= 48 px, at
+    most 80 % of the width) and the best place for this framing (far: above his head / beside his body; standing:
+    the side he is not facing; selfie: the clearest side area or the band under his chin). If it only fits where the
+    header is, the header steps back while the explainer is up."""
+    if not getattr(P, 'exps', None):
+        return
+    fpsf = float(P.fps)
+    need = set()
+    for ex in P.exps:
+        f0, f1 = int(math.floor(ex['t0'] * fpsf)), int(math.ceil(ex['t1'] * fpsf))
+        need |= set(range(f0, f1 + 1, 2))
+    masks = exp_masks(P, upright, need)
+    if not masks:
+        P.exp_log.append('no segmentation model - free areas from the face box only')
+    gh, gw = H // EXP_GRID, W // EXP_GRID
+    selfie = getattr(P, 'face_h', 0) >= SELFIE_FACE_H
+    far = getattr(P, 'face_h', 0) < 0.15
+    for ex in P.exps:
+        f0, f1 = int(math.floor(ex['t0'] * fpsf)), int(math.ceil(ex['t1'] * fpsf))
+        fr = list(range(f0, f1 + 1))
+        faces = [face_any(P, i / fpsf) for i in fr]
+        cs = np.array([((f[0] + f[2]) / 2.0, (f[1] + f[3]) / 2.0) if f else (np.nan, np.nan) for f in faces])
+        ok = ~np.isnan(cs[:, 0])
+        if ok.any():
+            ref = np.nanmedian(cs, axis=0)
+            cs[~ok] = ref
+            kx = np.exp(-0.5 * (np.arange(-12, 13) / 5.0) ** 2)
+            kx /= kx.sum()
+            sm = np.stack([np.convolve(np.pad(cs[:, j], 12, mode='edge'), kx, mode='valid') for j in (0, 1)], 1)
+            fm = 15 if selfie else EXP_FOLLOW_MAX                  # selfie: only a gentle follow (captions below)
+            off = np.clip(sm - ref, -fm, fm)
+            if ex['type'] == 'map' and not selfie:           # v9c: the far map card stands still (it tucks behind him)
+                off = np.zeros_like(off)
+        else:
+            off = np.zeros((len(fr), 2))
+        ex['follow'] = off                                     # per frame (dx, dy) - he moves, it follows gently
+        ex['f0'] = f0
+        Bb = np.zeros((gh, gw), bool)                          # his body (person mask)
+        Bh = np.zeros((gh, gw), bool)                          # his face / head (+ gap)
+        for j, i in enumerate(fr):
+            dx, dy = int(round(-off[j][0] / EXP_GRID)), int(round(-off[j][1] / EXP_GRID))
+            if i in masks:
+                m = np.zeros((gh, gw), bool)
+                mm = masks[i]
+                m[:min(gh, mm.shape[0]), :min(gw, mm.shape[1])] = mm[:gh, :gw]
+                m = cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+                Bb |= _shift_grid(m, dx, dy)
+            f = faces[j]
+            if f is not None:
+                hm = np.zeros((gh, gw), bool)
+                _grid_rect(hm, _head_rect(f))
+                if i in masks:                                   # his hair / head as the mask sees it
+                    m = np.zeros((gh, gw), bool)
+                    mm = masks[i]
+                    m[:min(gh, mm.shape[0]), :min(gw, mm.shape[1])] = mm[:gh, :gw]
+                    hr = _head_rect(f, 0)
+                    sub = np.zeros_like(m)
+                    _grid_rect(sub, (hr[0] - 40, hr[1] - 80, hr[2] + 40, hr[3]))
+                    m &= sub
+                    m = cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+                    hm |= m
+                Bh |= _shift_grid(hm, dx, dy)
+        mx, my = float(np.abs(off[:, 0]).max()) if len(off) else 0.0, float(np.abs(off[:, 1]).max()) if len(off) else 0.0
+        Bs = np.zeros((gh, gw), bool)                           # static: safe zones, captions, hook, title
+        Bs[:int(math.ceil((IG_TOP * H + 22 + my) / EXP_GRID)), :] = True
+        Bs[int((IG_BOTTOM * H - 8 - my) / EXP_GRID):, :] = True
+        Bs[:, :int(math.ceil((0.035 * W + mx) / EXP_GRID))] = True
+        Bs[:, int((0.965 * W - mx) / EXP_GRID):] = True
+        Bs[int(0.45 * H / EXP_GRID) - 2:, int((IG_RIGHT * W - 6 - mx) / EXP_GRID):] = True
+        g = EXP_GAP_CAP
+        Bs0 = Bs.copy()                                          # without the captions (they may move below)
+        capw = [c for c in P.caps if c['t0'] < ex['t1'] + 0.1 and c['t1'] > ex['t0'] - 0.1]
+        for c in capw:
+            r = c['box_rect']
+            _grid_rect(Bs, (r[0] - g - mx, r[1] - g - my - 6, r[2] + g + mx, r[3] + g + my + 6))
+        for b in P.bigwords:
+            if b['t0'] < ex['t1'] and b['t1'] > ex['t0']:
+                r = b['rect']
+                _grid_rect(Bs, (r[0] - g - mx, r[1] - g - my, r[2] + g + mx, r[3] + g + my))
+        if P.hook_on and ex['t0'] < P.hook_t1 + 0.3:
+            r = P.hb['rect'] if P.hb else (P.hookbox['rect'] if P.hookbox else None)
+            if r:
+                _grid_rect(Bs, (r[0] - g, r[1] - g, r[2] + g, r[3] + g))
+        ti = getattr(P, 'title', None)
+        if ti is not None and ex['t0'] < TITLE_T1 + 0.3:
+            r = ti['rect']
+            _grid_rect(Bs, (r[0] - g, r[1] - g, r[2] + g, r[3] + g))
+            _grid_rect(Bs0, (r[0] - g, r[1] - g, r[2] + g, r[3] + g))
+        for b in P.bigwords:
+            if b['t0'] < ex['t1'] and b['t1'] > ex['t0']:
+                r = b['rect']
+                _grid_rect(Bs0, (r[0] - g - mx, r[1] - g - my, r[2] + g + mx, r[3] + g + my))
+        one = {}
+        for c in capw:                                           # a moved caption: one row if it fits (>= 60 px),
+            e_ = c['em']                                         # else two rows at 60 px - the least height
+            while e_ > 60 and cap_row_w(P, c['words'], e_) > CAP_MAXW - 52:
+                e_ -= 2
+            if cap_row_w(P, c['words'], e_) <= CAP_MAXW - 52:
+                one[id(c)] = (e_, [list(c['words'])], cap_h('blk', e_) + 0.22 * e_ + 32)
+            else:
+                rr = cap_rows(P, c['words'], 60)
+                if rr:
+                    ch_ = cap_h('blk', 60)
+                    one[id(c)] = (60, rr, ch_ + 0.22 * 60 + 32 + (len(rr) - 1) * (ch_ + 0.42 * 60))
+        caph = max([one[id(c)][2] if id(c) in one else c['box_rect'][3] - c['box_rect'][1] for c in capw] or [0])
+        Bmv = Bs0.copy()                                         # the caption moves just below the explainer
+        _grid_rect(Bmv, (0, CAP_MAX_Y - caph - g - my, W, H))
+        Bhd = np.zeros((gh, gw), bool)                          # headers up while it is up
+        hds = [h for h in P.gfx_heads if not h.get('hidden') and h['t0'] < ex['t1'] + 0.2 and h['t1'] > ex['t0'] - 0.2]
+        for h in hds:
+            r = h['rect']
+            _grid_rect(Bhd, (r[0] - g - mx, r[1] - g - my, r[2] + g + mx, r[3] + g + my))
+        fs_ok = [f for f in faces if f is not None]
+        fmed = tuple(np.median(np.array(fs_ok), axis=0)) if fs_ok else (W * 0.4, H * 0.3, W * 0.6, H * 0.45)
+        face_dir = 0.0
+        ts_ = [x for x in P.samples if x.get('face') and P.tl.o2s(ex['t0']) - 0.2 <= x['t'] <= P.tl.o2s(ex['t1']) + 0.2]
+        lms = [x['face']['lm'] for x in ts_ if x['face'].get('lm')]
+        if lms:
+            face_dir = float(np.median([(l[2][0] - (l[0][0] + l[1][0]) / 2.0) / max(1.0, abs(l[1][0] - l[0][0]))
+                                        for l in lms]))
+        fh_ = np.median([f[3] - f[1] for f in fs_ok]) / H if fs_ok else 0.0
+        far_ex = (not selfie) and fh_ < EXP_BODY_FACE                # v9c: far framing -> his body / hands stay free
+        ex['posture'] = 'selfie' if selfie else ('far' if far_ex else 'standing')
+        ex['far_body'] = far_ex
+        if far_ex:
+            rule0 = 'far'
+            passes = [('free', Bb | Bh | Bs | Bhd, 0, rule0)]
+            if hds:
+                passes.append(('free, header steps back', Bb | Bh | Bs, 4, rule0))
+            if ex['type'] == 'map':                                   # the map card may tuck behind his hair (depth)
+                Bf = np.zeros((gh, gw), bool)
+                for j, i in enumerate(fr):
+                    f = faces[j]
+                    if f is not None:
+                        dx, dy = int(round(-off[j][0] / EXP_GRID)), int(round(-off[j][1] / EXP_GRID))
+                        fm_ = np.zeros((gh, gw), bool)
+                        _grid_rect(fm_, (f[0] - 4, f[1] - 2, f[2] + 4, f[3] + 4))
+                        Bf |= _shift_grid(fm_, dx, dy)
+                ftop = min(f[1] for f in fs_ok) - 2 - my if fs_ok else H
+                Bbl = Bb.copy()
+                Bbl[:max(0, int(ftop // EXP_GRID)), :] = False        # his hair / the top of his head: the card may go behind
+                passes.append(('free, the map tucks behind his hair (depth)', Bbl | Bf | Bs | Bhd, 2, rule0))
+                if os.environ.get('NR_EXP_DEBUG'):
+                    Bm_ = Bbl | Bf | Bs | Bhd
+                    cv2.imwrite(os.path.join(os.environ['NR_EXP_DEBUG'], 'mapdepth_%02d.png' % ex['idx']),
+                                (~Bm_).astype(np.uint8) * 255)
+                    log('      [exp debug] map depth: ftop %.0f, free rows per column max %d' % (
+                        ftop, int(max((~Bm_).sum(0)))))
+        else:
+            rule0 = 'selfie'                                          # selfie / close: the v9b chest-band rules
+            passes = [('free', Bb | Bh | Bs | Bhd, 0, rule0)]
+            if hds:
+                passes.append(('free, header steps back', Bb | Bh | Bs, 4, rule0))
+            if ex['type'] == 'map':                                   # v9c: the map in the chest band, the captions pause
+                passes.append(('chest band, the captions pause for the map', Bh | Bs0 | Bhd, 0, rule0))
+            else:
+                passes.append(('chest band (on his body, never his head)', Bh | Bs | Bhd, 0 if selfie else 14, rule0))
+                if hds:
+                    passes.append(('chest band, header steps back', Bh | Bs, 6 if selfie else 18, rule0))
+                if capw:                                              # under his chin: the caption moves just below
+                    passes.append(('under his chin, the caption moves just below it', Bh | Bmv | Bhd, 2 if selfie else 16,
+                                   rule0))
+        if os.environ.get('NR_EXP_DEBUG'):                     # free-area map: white = free
+            dbg = np.dstack([~(Bb | Bh | Bs | Bhd), ~(Bb | Bh | Bs), ~(Bh | Bs)]).astype(np.uint8) * 255
+            cv2.imwrite(os.path.join(os.environ['NR_EXP_DEBUG'], 'free_%02d_%s.png' % (ex['idx'], ex['type'])), dbg)
+            log('      [exp debug] %s: face %.3f, caph %.0f, my %.0f, mx %.0f, face med %s' % (
+                ex['name'], fh_, caph, my, mx, [round(v) for v in fmed]))
+        best = None
+        af_min = 9.0
+        ht = head_top(fmed)
+        fcx, fcy = (fmed[0] + fmed[2]) / 2.0, (fmed[1] + fmed[3]) / 2.0
+        for pname, B, pen, rule in passes:
+            ehard, epref, ehi = exp_erange(ex, rule)
+            wlo, whi = exp_wrange(ex, rule)
+            for var in exp_variants(ex, selfie):
+                narrow = far_ex and var[1] == 'col' and var[0] in ('v', 's') and ex['type'] in ('cta', 'checklist',
+                                                                                                    'flow', 'compare')
+                for em in range(ehi, ehard - 1, -2):
+                    gm = exp_geom(ex, em, var, rule, minw=(EXP_SIDE_W[0] if narrow else wlo) * W)
+                    if gm['vis_w'] > whi * W + 1 or gm['w'] > W - 2 * 0.035 * W:
+                        continue
+                    wc, hc = int(math.ceil(gm['w'] / EXP_GRID)), int(math.ceil(gm['h'] / EXP_GRID))
+                    pos = _fits(B, wc, hc)
+                    if not len(pos):
+                        continue
+                    bx = pos[:, 0] * EXP_GRID + gm['w'] / 2.0
+                    by = pos[:, 1] * EXP_GRID + gm['h'] / 2.0
+                    if selfie:
+                        tx, ty = 0.44 * W, fmed[3] + 0.04 * H + gm['h'] / 2.0
+                        score = -np.hypot((bx - tx) * 0.7, by - ty)
+                    elif far_ex:
+                        tx, ty = 0.44 * W, ht - 40 - gm['h'] / 2.0
+                        score = -np.hypot(bx - tx, (by - ty) * 1.2) - 260 * (by + gm['h'] / 2.0 > ht)
+                    else:
+                        side = -1 if face_dir > 0.06 else (1 if face_dir < -0.06 else 0)
+                        score = -np.abs(by - fcy) - 0.5 * np.abs(np.abs(bx - fcx) - (fmed[2] - fmed[0]) - gm['w'] / 2.0)
+                        if side:
+                            score = score - 300 * (np.sign(bx - fcx) == side)
+                    if narrow and gm['vis_w'] < wlo * W - 1:       # narrower than 35 %: only beside him
+                        side_ok = (pos[:, 0] * EXP_GRID + gm['w'] <= fmed[0] - 20) | (pos[:, 0] * EXP_GRID >= fmed[2] + 20)
+                        if not side_ok.any():
+                            continue
+                        score = np.where(side_ok, score, -1e9)
+                    k = int(np.argmax(score))
+                    px_, py_ = float(pos[k][0] * EXP_GRID), float(pos[k][1] * EXP_GRID)
+                    bonus = 0.0
+                    if far_ex and py_ + gm['h'] <= ht:                   # far: above his head or beside him
+                        bonus = 24.0
+                    elif far_ex and (px_ + gm['w'] <= fmed[0] - 20 or px_ >= fmed[2] + 20):
+                        bonus = 20.0
+                    elif not selfie and not far_ex and (px_ + gm['w'] <= fmed[0] or px_ >= fmed[2]):
+                        bonus = 16.0                                     # standing: beside him
+                    val = min(em, 72) - pen + bonus - (24 if var[0] == 's' else 0)   # swap: only when nothing else fits
+                    if em < epref:
+                        val -= 30                                        # under the size range: last resort
+                    if far_ex and ex['type'] not in ('map',):           # at most 55 % of its free area
+                        fr0 = _free_rect(B, (px_, py_, px_ + gm['w'], py_ + gm['h']))
+                        af = gm['w'] * gm['h'] / max(1.0, float((fr0[2] - fr0[0]) * (fr0[3] - fr0[1])))
+                        if em >= epref:
+                            af_min = min(af_min, af)
+                        if af > EXP_FREE_AREA + 1e-6:
+                            val -= 40 + 200 * (af - EXP_FREE_AREA)
+                    if best is None or val > best[0] + 1e-6:
+                        best = (val, pname, var, em, gm, px_, py_, B, rule)
+        if best is None:
+            ex['skip'] = 'no free area for any layout at the minimum size (his head and body, captions, header, safe zones)'
+            continue
+        _, pname, var, em, gm, x, y, Bsel, rule = best
+        ex['af_min'] = af_min
+        ex['side_narrow'] = far_ex and gm['vis_w'] < exp_wrange(ex, rule)[0] * W - 1
+        fr_ = _free_rect(Bsel, (x, y, x + gm['w'], y + gm['h']))
+        ex['free_rect'] = fr_
+        ex['rule'] = rule
+        ex.update(geom=gm, em=em, var=var, xy=(x, y), place=pname,
+                  rect=(x, y, x + gm['w'], y + gm['h']))
+        cx, cy = x + gm['w'] / 2.0, y + gm['h'] / 2.0
+        ht = head_top(fmed)
+        if y + gm['h'] <= ht:
+            where = 'above his head'
+        elif cx < fmed[0]:
+            where = 'left of his body'
+        elif cx > fmed[2]:
+            where = 'right of his body'
+        elif y >= fmed[3]:
+            where = 'under his chin' if selfie else 'lower area'
+        else:
+            where = 'beside him'
+        ex['where'] = where
+        ex['yield'] = 'header steps back' in pname
+        if 'caption moves' in pname:                            # caption just below it, inside the safe zones
+            ex['cap_move'] = True
+            for c in capw:
+                if id(c) in one and one[id(c)][2] < c['box_rect'][3] - c['box_rect'][1] - 0.5:
+                    e_, rr, hb_ = one[id(c)]
+                    c['em'], c['rows'] = e_, rr
+                    c['w'] = max(cap_row_w(P, r_, e_) for r_ in rr)
+                    c['line_h'] = cap_h('blk', e_) + 0.42 * e_
+                    c.pop('kc', None)
+                    P.capcache = {}
+                    top = min(y + gm['h'] + my + g, CAP_MAX_Y - hb_)
+                    c['box_rect'] = (CAP_CX - c['w'] / 2 - 26, top, CAP_CX + c['w'] / 2 + 26, top + hb_)
+                    c['cy'] = top + hb_ / 2.0
+                else:
+                    hb_ = c['box_rect'][3] - c['box_rect'][1]
+                    top = min(y + gm['h'] + my + g, CAP_MAX_Y - hb_)
+                    dy_ = top - c['box_rect'][1]
+                    r = c['box_rect']
+                    c['box_rect'] = (r[0], r[1] + dy_, r[2], r[3] + dy_)
+                    c['cy'] += dy_
+                c['moved_v9'] = True
+                c.pop('_strip', None)
+                P.cap_moved = getattr(P, 'cap_moved', []) + [(c['t0'], c['t1'])]
+            ex['where'] = 'under his chin (caption moved below)'
+        if ex['yield']:
+            for h in hds:
+                h.setdefault('yields', []).append((ex['t0'] - 5.0 / fpsf, ex['t1'] + 1.0 / fpsf))
+        if 'captions pause' in pname:                            # v9c: no caption while the map is up
+            P.cap_pause = getattr(P, 'cap_pause', []) + [(ex['t0'] - 1.0 / fpsf, ex['t1'] + 1.0 / fpsf)]
+            ex['where'] = 'in the chest band under his chin (captions pause %.1f s)' % (ex['t1'] - ex['t0'])
+        if ex['type'] == 'map':
+            v9c_map_spots(ex, Bb, gm, x, y, 'tucks behind' in pname)
+            if 'tucks behind' in pname:
+                ex['map_depth'] = True
+                ex['where'] = 'above his head (the card tucks behind his hair)'
+    skipped = [ex for ex in P.exps if ex.get('skip')]
+    for ex in skipped:
+        P.exp_skipped.append((ex['item'], ex['skip']))
+    P.exps = [ex for ex in P.exps if not ex.get('skip')]
+    v9b_pick_depth(P, masks)
+
+
+def hdr_yield(P, h, t):
+    """v9: 1 = header shown, 0 = it stepped back for an explainer (4-frame fade each way)."""
+    ys = h.get('yields')
+    if not ys:
+        return 1.0
+    fpsf = float(P.fps)
+    v = 1.0
+    for a, b in ys:
+        if a <= t < b:
+            return 0.0
+        if a - 4.0 / fpsf <= t < a:
+            v = min(v, (a - t) * fpsf / 4.0)
+        if b <= t < b + 4.0 / fpsf:
+            v = min(v, (t - b) * fpsf / 4.0)
+    return v
+
+
+def _arrow(ov, p0, p1, u, sw, rgb):
+    """an arrow that draws itself (u 0..1), orange with a white outline; on a uint8 BGRA layer."""
+    if u <= 0.01:
+        return
+    x0, y0 = p0
+    x1, y1 = p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u
+    L_ = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    hl = min(0.45 * L_, 2.4 * sw)
+    ang = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+    tip = (x1, y1)
+    a1 = (x1 - hl * math.cos(ang - 0.55), y1 - hl * math.sin(ang - 0.55))
+    a2 = (x1 - hl * math.cos(ang + 0.55), y1 - hl * math.sin(ang + 0.55))
+    col = tuple(int(v) for v in rgb[::-1]) + (255,)
+    for c_, w_ in (((255, 255, 255, 255), sw + 8), (col, sw)):
+        pts = np.int32([[x0, y0], [tip[0] - 0.5 * hl * math.cos(ang), tip[1] - 0.5 * hl * math.sin(ang)]])
+        cv2.line(ov, tuple(pts[0]), tuple(pts[1]), c_, w_, cv2.LINE_AA)
+        if u > 0.35:
+            hd = np.int32([tip, a1, a2])
+            if w_ > sw:
+                cv2.polylines(ov, [hd], True, c_, 8, cv2.LINE_AA)
+            cv2.fillPoly(ov, [hd], c_, cv2.LINE_AA)
+
+
+def _ov_to_pm(ov):
+    a = ov[..., 3:4].astype(np.float32) / 255.0
+    pm = np.empty(ov.shape, np.float32)
+    pm[..., :3] = ov[..., :3].astype(np.float32)      # cv2 AA on a clear layer = premultiplied colour
+    pm[..., 3:] = a
+    return pm
+
+
+def v9_draw(P, img, t, out_i, bl, stats):
+    """v9b: draw the explainer that is up at t (at most one): hero size, pop / breathing / fade, depth board."""
+    if not getattr(P, 'exps', None):
+        return
+    fpsf = float(P.fps)
+    ex = next((e for e in P.exps if e['t0'] <= t < e['t1']), None)
+    if ex is None:
+        return
+    gm = ex['geom']
+    M = 60
+    cw, chh = gm['w'] + 2 * M, gm['h'] + 2 * M
+    can = np.zeros((chh, cw, 4), np.float32)
+    ov = np.zeros((chh, cw, 4), np.uint8)
+    kf = (t - ex['t0']) * fpsf
+    uo = clamp((ex['t1'] - t) * fpsf / EXP_OUT_F, 0, 1)
+    parts = ex['parts']
+    S = gm['sizes']
+
+    def pk(k):
+        return (t - parts[k]['t']) * fpsf
+    tv = ex.get('t_verdict')
+    vk = (t - tv) * fpsf if tv is not None else -1
+    t_txt = min(q['t'] for q in parts if q.get('text') and not re.fullmatch(r'\d+', q['text'].strip())) \
+        if any(q.get('text') and not re.fullmatch(r'\d+', q['text'].strip()) for q in parts) else ex['t0']
+    box_on, txt_on = False, False                            # v9c: no empty box - a panel only with its words
+
+    def shown(e):                                            # v9c swap: the panel / row until the next one is in
+        nx = e.get('nxt')
+        return nx is None or not e.get('swap') or t < parts[nx]['t']
+    for e in gm['elems']:
+        k = e['part']
+        kind = e['kind']
+        if kind == 'panel':
+            if e.get('static'):                              # the panel behind rows / a chart: with its first words
+                q0 = (t - t_txt) * fpsf
+                if q0 < 0:
+                    continue
+                s, a = _pop(q0)
+                box_on = box_on or a > 0.05
+                if e.get('steps'):                           # v9c: only as tall as the rows that are in
+                    n_in = sum(1 for q in parts if q.get('text') and t >= q['t'])
+                    spr_, dyy = e['steps'][max(0, min(len(e['steps']), n_in) - 1)]
+                    _pm_scaled(can, spr_, e['cx'] + M, e['cy'] + dyy + M, s, a)
+                    continue
+            else:
+                if not shown(e) or pk(k) < 0:
+                    continue
+                s, a = _pop(pk(k))
+                txt_on = txt_on or a > 0.05
+            if ex['type'] == 'compare' and vk >= 0 and not e.get('swap'):
+                g = ease_out(clamp(vk / 7.0, 0, 1))
+                if e.get('good'):
+                    s *= 1.0 + 0.05 * g
+                else:
+                    a *= 1.0 - 0.30 * g
+            cx_, cy_ = e['cx'], e['cy']
+            if e.get('grow') is not None:                    # v9c tip: grows out of the badge with its words
+                ug = ease_out(clamp(pk(k) / 6.0, 0, 1))
+                cx_, cy_ = cx_ + e['grow'][0] * (1 - ug), cy_ + e['grow'][1] * (1 - ug)
+            _pm_scaled(can, e['spr'], cx_ + M, cy_ + M, s, a)
+        elif kind == 'arrow':
+            bt = parts[k].get('beat')
+            q_ = (t - bt) * fpsf if bt is not None else pk(k)
+            u = ease_out(clamp((q_ + 1) / 7.0, 0, 1))
+            if q_ >= -1:
+                _arrow(ov, (e['p0'][0] + M, e['p0'][1] + M), (e['p1'][0] + M, e['p1'][1] + M), u, e['sw'], ORANGE)
+        elif kind == 'disc':
+            if pk(k) < 0:
+                continue
+            s, a = _pop(pk(k))
+            _pm_scaled(can, e['spr'], e['cx'] + M, e['cy'] + M, s, a)
+        elif kind == 'verdict':                              # a stamp that lands with a small bounce
+            if e.get('swap'):                                # v9c swap: on its own panel, while it is shown
+                if not shown(e):
+                    continue
+                q = pk(e['of']) - 4
+            else:
+                q = vk - (0 if e['good'] else 3)
+            if q >= 0:
+                s = 1.5 - 0.6 * ease_out(clamp(q / 4.0, 0, 1)) if q < 4 else 0.9 + 0.1 * ease_out_back(clamp((q - 4) / 4.0, 0, 1), 2.5)
+                _pm_scaled(can, e['spr'], e['cx'] + M, e['cy'] + M, s * (1.05 if e['good'] else 1.0), min(1.0, (q + 1) / 2.0))
+        elif kind == 'row':
+            q = pk(k)
+            if e.get('swap') and k + 1 < len(parts) and t >= parts[k + 1]['t']:
+                continue                                     # swapped out: the next line takes its place (same frame)
+            b = e['box']
+            x0, y0, x1, y1 = [int(round(v + M)) for v in (b[0], b[1], b[2], b[3])]
+            if q >= 0:                                       # v9c: no empty tick box before its words
+                s, a = _pop(q)
+                txt_on = txt_on or a > 0.05
+                if e.get('cta'):
+                    _pm_scaled(can, e['disc'], (b[0] + b[2]) / 2.0 + M, e.get('dcy', e['cy']) + M, s, a)
+                else:
+                    cv2.rectangle(ov, (x0, y0), (x1, y1), tuple(int(v) for v in NAVY[::-1]) + (255,), 7, cv2.LINE_AA)
+                    sk, _ = _pop(q - 3)                       # a big green tick pops in
+                    if sk > 0:
+                        tk = _disc(int((x1 - x0) * 1.05), GREEN, 'check')
+                        _pm_scaled(can, tk, (x0 + x1) / 2.0, (y0 + y1) / 2.0, sk, 1.0)
+                if e.get('icon') is not None:
+                    ic_ = e['icon']
+                    _pm_scaled(can, ic_, e['ix'] + M + ic_.shape[1] / 2.0, e['cy'] + M, s, a)
+                inf = e['inf']
+                dx = -18 * (1 - ease_out(clamp(q / 6.0, 0, 1)))
+                _pm_over(can, e['spr'] * a, e['x'] + M + dx - inf['M'] - 0.40 * inf['em'],
+                         e['cy'] + M - inf['M'] - inf['ph'] / 2.0)
+        elif kind == 'text':
+            if pk(k) < 0:
+                continue
+            s, a = _pop(pk(k))
+            txt_on = txt_on or a > 0.05
+            _pm_scaled(can, e['spr'], e['cx'] + M, e['cy'] + M, s, a)
+        elif kind == 'strike':                               # a thick red strike draws across the word
+            q = (t - ex['t_cross']) * fpsf
+            if q >= 0:
+                u = ease_out(clamp(q / 7.0, 0, 1))
+                a_, b_ = e['p0'], e['p1']
+                p1 = (a_[0] + (b_[0] - a_[0]) * u, a_[1] + (b_[1] - a_[1]) * u)
+                cv2.line(ov, (int(a_[0] + M), int(a_[1] + M)), (int(p1[0] + M), int(p1[1] + M)),
+                         tuple(int(v) for v in RED[::-1]) + (240,), e['sw'], cv2.LINE_AA)
+        elif kind == 'stamp':
+            q = (t - ex['t_stamp']) * fpsf
+            if q >= 0:
+                s = 1.6 - 0.65 * ease_out(clamp(q / 4.0, 0, 1)) if q < 4 else (0.95 + 0.05 * ease_out_back(clamp((q - 4) / 4.0, 0, 1), 2.5))
+                spr = e['spr']
+                Mr = cv2.getRotationMatrix2D((spr.shape[1] / 2.0, spr.shape[0] / 2.0), 12, 1.0)
+                spr = cv2.warpAffine(spr, Mr, (spr.shape[1], spr.shape[0]), flags=cv2.INTER_LINEAR)
+                _pm_scaled(can, spr, e['cx'] + M, e['cy'] + M, s, min(1.0, (q + 1) / 2.0))
+        elif kind == 'tile':                                 # big items drop in with a bounce, one per beat
+            it_ = parts[k].get('item_t')
+            q = (t - it_[e['q']]) * fpsf if it_ and e['q'] < len(it_) else pk(k) - 0.18 * fpsf * e['q']
+            if q >= 0:
+                u = clamp(q / 9.0, 0, 1)
+                yb = -e['T'] * 0.35 * (1 - ease_out_back(u, 2.0))
+                _pm_scaled(can, e['spr'], e['cx'] + M, e['cy'] + M + yb, 1.0, min(1.0, (q + 1) / 3.0))
+        elif kind == 'chart':                                # thick line drawing itself, gradient fill, a rider
+            q = (t - t_txt) * fpsf                           # v9c: with its panel and first words
+            g = e['grid']
+            gc = tuple(int(v) for v in WARM[::-1]) + (255,)
+            if q >= 2:
+                for yy in (0.25, 0.5, 0.75, 1.0):
+                    y_ = int(g[1] + M + (g[3] - g[1]) * yy)
+                    cv2.line(ov, (int(g[0] + M), y_), (int(g[2] + M), y_), gc, 3, cv2.LINE_AA)
+            u = clamp((q - 3) / (0.9 * fpsf), 0, 1)
+            if u > 0:
+                pts = [(x_ + M, y_ + M) for x_, y_ in e['pts']]
+                seg_ = _cut(pts, ease_out(u) * _plen(pts))
+                col = (GREEN if e['up'] else RED)
+                # soft gradient fill under the line
+                poly = np.int32(list(seg_) + [(seg_[-1][0], g[3] + M), (seg_[0][0], g[3] + M)])
+                fm = np.zeros((chh, cw), np.uint8)
+                cv2.fillPoly(fm, [poly], 255, cv2.LINE_AA)
+                yy_ = np.linspace(0, 1, chh, dtype=np.float32)[:, None]
+                top_, bot_ = g[1] + M, g[3] + M
+                grad = np.clip(1 - (np.arange(chh, dtype=np.float32)[:, None] - top_) / max(1.0, bot_ - top_), 0, 1)
+                fa = (fm.astype(np.float32) / 255.0) * (0.10 + 0.32 * grad)
+                fill = np.zeros((chh, cw, 4), np.float32)
+                fill[..., 3] = fa
+                for c_ in range(3):
+                    fill[..., c_] = fa * col[2 - c_]
+                can[:] = fill + can * (1 - fill[..., 3:4])
+                cv2.polylines(ov, [np.int32(seg_)], False, (255, 255, 255, 255), e['sw'] + 8, cv2.LINE_AA)
+                cv2.polylines(ov, [np.int32(seg_)], False, tuple(int(v) for v in col[::-1]) + (255,), e['sw'], cv2.LINE_AA)
+                hx, hy = seg_[-1]
+                if len(seg_) >= 2:
+                    _arrow(ov, (seg_[-2][0], seg_[-2][1]), (hx, hy), 1.0, e['sw'], col)
+                rd = e['rider']                              # a house riding the line
+                ex['_rider'] = (hx, hy - rd.shape[0] * 0.55, rd)
+        elif kind == 'map':
+            draw_map_card(P, can, e, ex, t, M, fpsf)
+            txt_on = True                                    # the map itself is the content
+    if ov.any():
+        pm = _ov_to_pm(ov)
+        can = pm + can * (1 - pm[..., 3:4])
+    if ex.get('_rider') is not None and ex['type'] == 'trend':
+        hx, hy, rd = ex.pop('_rider')
+        _pm_scaled(can, rd, hx, hy, 1.0, 1.0)
+    # gentle 1-2 % breathing while on screen (not during the pop-in), exit fade 6 frames
+    br = 1.0 + 0.012 * math.sin(2 * math.pi * max(0.0, t - ex['t0'] - 0.35) / 2.4) if kf > EXP_POP_F else 1.0
+    if ex.get('map_depth'):
+        br = 1.0
+    if abs(br - 1.0) > 1e-4:
+        can = _scale_canvas(can, br)
+    a_all = ease_io(uo)
+    if a_all < 0.999:
+        can *= a_all
+    j = int(clamp(out_i - ex['f0'], 0, len(ex['follow']) - 1))
+    dx, dy = ex['follow'][j]
+    X, Y = ex['xy'][0] + dx - M, ex['xy'][1] + dy - M
+    al = can[..., 3]
+    ys, xs = np.where(al > 0.10)
+    if not len(xs):
+        return
+    r = (X + xs.min(), Y + ys.min(), X + xs.max() + 1, Y + ys.max() + 1)
+    cm = getattr(P, 'cur_mask', None)
+    al_vis = al
+    if ex.get('map_depth') and cm is not None:               # v9c far map: his hair / head in front of the card
+        hh_, ww_ = can.shape[:2]
+        sx0, sy0 = int(max(0, X)), int(max(0, Y))
+        sx1, sy1 = int(min(W, X + ww_)), int(min(H, Y + hh_))
+        if sx1 > sx0 and sy1 > sy0:
+            mm = cv2.GaussianBlur(cm[sy0:sy1, sx0:sx1, 0], (0, 0), 1.2)[..., None]
+            can = can.copy()
+            can[int(sy0 - Y):int(sy1 - Y), int(sx0 - X):int(sx1 - X)] *= (1 - mm)
+            al_vis = can[..., 3]
+    # depth: a soft board behind the explainer that tucks BEHIND his head / shoulders (person in front)
+    dp = ex.get('depth')
+    if dp is not None and cm is not None and a_all > 0.01:
+        bx0, by0, bx1, by1 = [int(v) for v in (dp[0] + dx, dp[1] + dy, dp[2] + dx, dp[3] + dy)]
+        bx0, by0, bx1, by1 = max(0, bx0), max(0, by0), min(W, bx1), min(H, by1)
+        if bx1 > bx0 and by1 > by0:
+            mreg = cm[by0:by1, bx0:bx1, 0]
+            prev = ex.get('_mprev')
+            fl = float(np.mean(np.abs(mreg - prev))) if prev is not None and prev.shape == mreg.shape else 0.0
+            ex['_mprev'] = mreg.copy()
+            stats.setdefault('depth_flick', []).append((t, ex['idx'], fl))
+            if fl > 0.035:
+                ex['_depth_off'] = True                      # the mask is unsteady here: no depth from now on
+            if not ex.get('_depth_off') and t >= t_txt:      # v9c: the board only comes with the first words
+                bu = min(1.0, (t - t_txt) * fpsf / 6.0) * a_all
+                box_on = True
+                board = _depth_board(bx1 - bx0, by1 - by0)
+                keep = img[by0:by1, bx0:bx1].astype(np.float32)
+                bl.blit(img, board * bu, bx0, by0, 1.0, 'explainer')
+                mm = cv2.GaussianBlur(mreg, (0, 0), 1.2)[..., None]  # soft 2-3 px edge
+                img[by0:by1, bx0:bx1] = (keep * mm + img[by0:by1, bx0:bx1].astype(np.float32) * (1 - mm)).astype(np.uint8)
+                stats.setdefault('depth', []).append((t, ex['idx']))
+    bl.blit(img, can, X, Y, 1.0, 'explainer')
+    hp, under = 0, 0
+    if box_on and not txt_on:                                # v9c: a box / board on screen with no words
+        stats.setdefault('exp_empty', []).append((round(t, 3), ex['idx']))
+    f = face_any(P, t)
+    if f is not None:
+        hr = _head_rect(f, 0)
+        ix0, iy0 = int(max(r[0], hr[0], 0)), int(max(r[1], hr[1], 0))
+        ix1, iy1 = int(min(r[2], hr[2], W)), int(min(r[3], hr[3], H))
+        if ix1 > ix0 and iy1 > iy0:
+            sub = al_vis[int(iy0 - Y):int(iy1 - Y), int(ix0 - X):int(ix1 - X)] > 0.10
+            fb = np.zeros((iy1 - iy0, ix1 - ix0), bool)
+            fx0, fy0 = int(max(f[0], ix0)), int(max(f[1], iy0))
+            fx1, fy1 = int(min(f[2], ix1)), int(min(f[3], iy1))
+            if fx1 > fx0 and fy1 > fy0:
+                fb[fy0 - iy0:fy1 - iy0, fx0 - ix0:fx1 - ix0] = True
+            if cm is not None and not ex.get('map_depth'):  # (the far map may tuck behind his hair, never his face)
+                fb |= cm[iy0:iy1, ix0:ix1, 0] > 0.5
+            hp = int((sub[:fb.shape[0], :fb.shape[1]] & fb[:sub.shape[0], :sub.shape[1]]).sum())
+    if cm is not None:                                       # text / icons under his person mask (depth: must be 0)
+        x0c, y0c, x1c, y1c = int(max(r[0], 0)), int(max(r[1], 0)), int(min(r[2], W)), int(min(r[3], H))
+        if x1c > x0c and y1c > y0c:
+            sub = al[y0c - int(Y):y1c - int(Y), x0c - int(X):x1c - int(X)] > 0.5
+            under = int((sub & (cm[y0c:y1c, x0c:x1c, 0][:sub.shape[0], :sub.shape[1]] > 0.5)).sum())
+            if ex.get('far_body'):                           # v9c: far framing - 0 px on his body / arms / hands
+                sb_ = al[y0c - int(Y):y1c - int(Y), x0c - int(X):x1c - int(X)] > 0.10
+                mb_ = cm[y0c:y1c, x0c:x1c, 0][:sb_.shape[0], :sb_.shape[1]] > 0.5
+                body = 0 if ex.get('map_depth') else int((sb_[:mb_.shape[0], :mb_.shape[1]] & mb_).sum())
+                stats.setdefault('exp_body', []).append((round(t, 3), ex['idx'], body))
+                if ex.get('map_depth'):                      # pin / pill / credit: never behind him
+                    sp = ex.get('map_spots') or {}
+                    stats.setdefault('map_hidden', []).append((round(t, 3), ex['idx'], v9c_map_hidden(ex, X, Y, M, cm)))
+                fi_ = int(round(t * fpsf))
+                if fi_ % 2 == 0:                             # footprint for the final-render re-detection
+                    fp = cv2.resize((al > 0.10).astype(np.uint8), (max(1, can.shape[1] // 3), max(1, can.shape[0] // 3)),
+                                    interpolation=cv2.INTER_NEAREST) > 0
+                    stats.setdefault('exp_fp', {})[fi_] = (X, Y, fp, ex['idx'], bool(ex.get('map_depth')))
+    stats['gfx'].append((t, 'explainer', r, ex['name']))
+    stats.setdefault('exp', []).append((t, ex['idx'], r, hp))
+    stats.setdefault('exp_under', []).append((t, ex['idx'], under))
+
+
+def v9_events(P):
+    ev = []
+    for ex in getattr(P, 'exps', []):
+        ev += [(q['t'], 'explainer part') for q in ex['parts']]
+        ev += [(q['beat'], 'explainer beat') for q in ex['parts'] if q.get('beat')]
+        ev += [(x, 'stack item') for q in ex['parts'] for x in q.get('item_t', [])[1:]]
+        if 't_verdict' in ex:
+            ev.append((ex['t_verdict'], 'verdict'))
+        if 't_stamp' in ex:
+            ev.append((ex['t_stamp'], 'stamp'))
+    for c in getattr(P, 'gfx_cards', []):                    # a card's label pill pops on at his words
+        if c.get('label') and c.get('shows') and any(s_['t0'] <= c['label']['t'] < s_['t1'] for s_ in c['shows']):
+            ev.append((c['label']['t'], 'card label'))
+    for h in getattr(P, 'gfx_heads', []):                     # a header coming back after an explainer
+        for a, b in h.get('yields', []):
+            if h['t0'] < b < h['t1'] - 0.2:
+                ev.append((b, 'header back'))
+    return ev
+
+
+def v9_said_vocab(P):
+    vocab = set()
+    for k, w in enumerate(P.words):
+        c = w['w'].lower()
+        vocab.add(_wcore(c))
+        for part in re.split(r'[-\s]+', c):
+            vocab.add(_wcore(part))
+        if k:
+            vocab.add(_wcore(P.words[k - 1]['w']) + _wcore(c))
+    return vocab
+
+
+ORDW = dict(first=1, second=2, third=3, fourth=4, fifth=5)
+
+
+def v9_word_ok(tok, vocab):
+    tc = _wcore(tok)
+    if not tc or tok in GFX_GLUE or tc in GFX_GLUE or tc in EXP_SCREEN_OK:
+        return True
+    if tc in vocab or any(len(tc) >= 3 and v.startswith(tc) for v in vocab):
+        return True
+    numw = {v: k for k, v in NUMW.items()}
+    if re.fullmatch(r'\d+', tc):
+        n = int(tc)
+        return (n in numw and numw[n] in vocab) or any(v.startswith(tc) for v in vocab) or \
+            any(ORDW.get(v) == n for v in vocab)
+    if tc in ('m²', 'm2', 'sqm'):
+        return ('square' in vocab and any(v.startswith(('meter', 'metre')) for v in vocab)) or \
+            any(('m2' in v or 'm²' in v) for v in vocab)
+    return False
+
+
+def v9_screen_texts(P):
+    """every text the reel puts on screen (besides his own words in the captions and the end card)."""
+    out = []
+    if P.hb:
+        out.append(('hook', P.hb['text']))
+    elif P.hook_on and P.hookbox:
+        out.append(('hook', P.hookbox['text']))
+    ti = getattr(P, 'title', None)
+    if ti is not None:
+        out.append(('cover title', ti['text']))
+    for h in P.gfx_heads:
+        out.append(('header', h['headline']))
+        if h.get('tip'):
+            out.append(('tip badge', str(h['tip'][0])))
+    for c in P.gfx_cards:
+        if c.get('label'):
+            out.append(('card label', c['label']['text']))
+        hl = c['item'].get('highlight')
+        if isinstance(hl, dict) and hl.get('label'):
+            out.append(('plan label', hl['label']))
+    for ex in getattr(P, 'exps', []):
+        for q in ex['parts']:
+            if q.get('text'):
+                out.append(('explainer', q['text']))
+    for b in P.bigwords:
+        out.append(('big word', b['text']))
+    if getattr(P, 'nametag', None) is not None:
+        out.append(('name tag', 'Umesh Patel North Realty'))
+    if any(ex['type'] == 'map' for ex in getattr(P, 'exps', [])):
+        out.append(('map', 'OpenStreetMap contributors'))
+    for g in P.visuals:
+        for c in g['chips']:
+            out.append(('icon label', c['label']))
+            if c.get('pill'):
+                out.append(('icon pill', c['pill']))
+    return out
+
+
+def v9_unsaid(P, texts=None):
+    vocab = v9_said_vocab(P)
+    bad = []
+    for src, txt in (texts if texts is not None else v9_screen_texts(P)):
+        for tok in re.split(r'[\s·&+/|,!?:.]+', str(txt).lower()):
+            if not v9_word_ok(tok, vocab):
+                bad.append((src, tok))
+    return bad
+
+
+def v9_filter_spoken(P):
+    """with explainers: no spoken icon / big word while an explainer is up (one thing at a time), and none whose
+    words he did not say (icon labels such as 'PRICE' or pills such as 'BUYING COST' are not his words)."""
+    busy = exp_busy(P, 0.3)
+    vocab = v9_said_vocab(P)
+    keep_v, keep_b, dropped = [], [], []
+    for g in P.visuals:
+        c = g['chips'][0]
+        words = ' '.join([c['label']] + ([c['pill']] if c.get('pill') else []))
+        if any(g['t0'] < b and g['t1'] > a for a, b in busy):
+            dropped.append('icon "%s" (explainer up)' % c['label'])
+        elif not all(v9_word_ok(x, vocab) for x in re.split(r'[\s·&+/|,!?:.]+', words.lower())):
+            dropped.append('icon "%s" (not his words)' % c['label'])
+        else:
+            keep_v.append(g)
+    for b in P.bigwords:
+        if any(b['t0'] < y and b['t1'] > x for x, y in busy):
+            dropped.append('big word "%s" (explainer up)' % b['text'])
+        elif not all(v9_word_ok(x, vocab) for x in re.split(r'[\s·&+/|,!?:.]+', b['text'].lower())):
+            dropped.append('big word "%s" (not his words)' % b['text'])
+        else:
+            keep_b.append(b)
+    P.visuals, P.bigwords = keep_v, keep_b
+    if dropped:
+        P.exp_log.append('left out for the explainers: ' + '; '.join(dropped))
+
+
+def v9_sfx(P):
+    """each explainer type has its own short sound on its first word (from the existing set); the map's pin pops,
+    the sticker pops."""
+    out = [(ex['t0'] + 0.02, EXP_SFX[ex['type']], '%s explainer' % ex['type'], -1) for ex in getattr(P, 'exps', [])]
+    out += [(ex['t0'] + 1.50, 'pop', 'map pin', -1) for ex in getattr(P, 'exps', []) if ex['type'] == 'map']
+    st = getattr(P, 'sticker', None)
+    if st is not None:
+        out.append((st['t0'] + 0.02, 'pop', 'sticker pop', -1))
+    return out
+
+
+# ---- director output: the resolved storyboard
+def v9_storyboard_md(P, rows, path):
+    """write the storyboard with output times, the place the layout chose and what the kit did."""
+    out = ['| time | his exact words | the idea in plain words | visual type | words on screen | position | '
+           'why this helps a viewer | kit result |', '|---|---|---|---|---|---|---|---|']
+    results = []
+    for r in rows:
+        tm, pos, res = '-', r['position'], ''
+        if r['type'] in EXP_TYPES:
+            ex = next((e for e in getattr(P, 'exps', []) if e['item'].get('start') == r['words'] and
+                       e['type'] == r['type']), None)
+            if ex is not None:
+                tm = '%.2f-%.2fs' % (ex['t0'], ex['t1'])
+                pos = '%s, text %d px%s' % (ex['where'], ex['em'], ' (header steps back)' if ex['yield'] else '')
+                res = 'shown: ' + ', '.join('"%s" @%.2fs (word %.2fs)' % (q.get('text') or 'items', q['t'], q['t_word'])
+                                            for q in ex['parts'])
+                ok = True
+            else:
+                sk = next((why for it, why in getattr(P, 'exp_skipped', []) if it.get('start') == r['words']), None)
+                res = 'SKIPPED: ' + (sk or 'not scheduled')
+                ok = False
+        else:
+            ok, tm, res = v9_card_row(P, r)
+        results.append((r, ok, res))
+        out.append('| %s | %s | %s | %s | %s | %s | %s | %s |' % (tm, r['words'], r['idea'], r['type'], r['screen'],
+                                                                 pos, r['why'], res))
+    open(path, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+    P.sb_results = results
+    return results
+
+
+def v9_card_row(P, r):
+    """a storyboard row carried by a v8 part (hook / cover title, tip or topic header, photo card, floor plan, end
+    card): is it really on screen at his words?"""
+    a = _find_from(P, r['words']) if r['words'] and r['type'] != 'end' else None
+    t = P.words[a[0]]['so'] if a else None
+    te = P.words[a[1]]['eo'] if a else None
+    typ = r['type']
+    if typ == 'end':
+        return True, '%.2fs' % P.speech_end, 'end card (name, phone, logo)'
+    if t is None:
+        return False, '-', 'SKIPPED: his words not found'
+    if typ == 'hook':
+        if P.hb or (P.hook_on and P.hookbox):
+            return True, '0.00-%.2fs' % P.hook_t1, 'hook on frame 0: "%s"' % (P.hb['text'] if P.hb else P.hookbox['text'])
+        ti = getattr(P, 'title', None)
+        if ti is not None:
+            return True, '0.00-%.2fs' % TITLE_T1, 'cover title on frame 0: "%s"' % ti['text']
+        return False, '-', 'SKIPPED: no hook'
+    if typ in ('header', 'tip'):
+        h = next((h for h in P.gfx_heads if h['t0'] - 1.0 <= t <= h['t1']), None)
+        if h is not None and not h.get('hidden'):
+            return True, '%.2f-%.2fs' % (h['t0'], h['t1']), 'header "%s"%s' % (h['headline'], (' (tip %d badge)' %
+                                                                                         h['tip'][0]) if h.get('tip') else '')
+        return False, '-', 'SKIPPED: no header there (headers by judgement)'
+    if typ in ('photo', 'plan'):
+        imgs = [os.path.basename(p['image']) for p in r.get('parts', []) if p.get('image')]
+        if imgs:                                                    # the photos the row names
+            cs = [c for c in P.gfx_cards if c['kind'] == typ and os.path.basename(c['image']) in imgs]
+        else:
+            cs = [c for c in P.gfx_cards if c['kind'] == typ and c['t0'] < te + 0.5 and c['t1'] > t - 0.5]
+        shown = [c for c in cs if typ == 'plan' or c.get('shows')]
+        if shown:
+            return True, '%.2f-%.2fs' % (shown[0]['t0'], shown[-1]['t1']), ', '.join(
+                '%s %s' % (typ, os.path.basename(c['image'])) + (' (%s entry, %s)' % (c.get('entry', 'flip'),
+                                                                                     c.get('pos', 'lower'))
+                                                                 if typ == 'photo' else '') for c in shown)
+        return False, '-', 'SKIPPED: card not shown (no room / too short)'
+    return False, '-', 'SKIPPED: unknown visual type "%s"' % typ
+
+
+def v9_checks(P, stats, line, log, sb_path):
+    """the v9 checklist lines."""
+    fpsf = float(P.fps)
+    ck = P.checklist if getattr(P, 'checklist', None) is not None else {}
+    rows = getattr(P, 'sb_rows', None) or []
+    log('    --- v9 EXPLAINER DIRECTOR ---')
+    if rows:
+        res = v9_storyboard_md(P, rows, sb_path)
+        log('    STORYBOARD (%s):' % os.path.basename(sb_path))
+        for ln in open(sb_path, encoding='utf-8').read().splitlines():
+            log('      ' + ln)
+        miss = [(r['words'], rs) for r, ok, rs in res if not ok]
+        seq = [r['type'] for r in rows if r['type'] not in ('end',)]
+        same = [(a, i) for i, (a, b) in enumerate(zip(seq[:-1], seq[1:])) if a == b and a in EXP_TYPES + ('photo',)]
+        ok1 = not miss and not same
+        line(ok1, 'every storyboard idea has an explainer or a card (%d ideas: %d explainers, %d cards - hook / header '
+             '/ photo / floor plan / end card); never two of the same visual type in a row%s' % (
+                 len(rows), sum(1 for r in rows if r['type'] in EXP_TYPES), sum(1 for r in rows if r['type'] not in
+                                                                                 EXP_TYPES),
+                 (': SKIPPED ' + '; '.join('"%s" (%s)' % m for m in miss)) if miss else '') +
+             (' SAME TYPE IN A ROW: %s' % same if same else ''))
+        ck['storyboard'] = (ok1, '%d ideas, skipped: %s' % (len(rows), '; '.join('"%s" (%s)' % m for m in miss) or 'none'))
+    else:
+        log('    [INFO] no storyboard given')
+    exps = getattr(P, 'exps', [])
+    for ex in exps:
+        log('    [INFO] explainer %s %.2f-%.2fs (%.2fs), %s, text %d px, %s %s/%s, placed %s%s' % (
+            ex['name'], ex['t0'], ex['t1'], ex['t1'] - ex['t0'], ex['posture'], ex['em'], ex['var'][0], ex['var'][1],
+            ('two-line' if ex['var'][2] else 'one-line') + (', no icons' if len(ex['var']) > 3 else ''), ex['where'], ', header steps back' if ex['yield'] else ''))
+    for it, why in getattr(P, 'exp_skipped', []):
+        log('    [INFO] explainer not shown: %s "%s" - %s' % (it['type'], it.get('start'), why))
+    ems = [ex['em'] for ex in exps]
+    er = [(t, i, r, hp) for t, i, r, hp in stats.get('exp', [])]
+    zone_bad = []
+    for t, i, r, hp in er:
+        if r[1] < IG_TOP * H or r[3] > IG_BOTTOM * H + 1 or r[0] < 0 or r[2] > W or \
+                (r[2] > IG_RIGHT * W + 1 and r[3] > 0.45 * H and r[1] < 0.85 * H):
+            zone_bad.append((round(t, 2), i, [round(v) for v in r]))
+    ok2 = (not exps or min(ems) >= EXP_EM_MIN) and not zone_bad
+    line(ok2, 'explainer text >= 48 px (%s px); every explainer inside the safe zones (top 8 %%, bottom 15 %%, right 12 %% '
+         'at 45-85 %%) in all %d frames%s' % ('/'.join(str(e) for e in ems) or '-', len(er),
+                                             (': ' + str(zone_bad[:4])) if zone_bad else ''))
+    ck['exp_size_zones'] = (ok2, 'text %s px, %d frames checked' % ('/'.join(str(e) for e in ems) or '-', len(er)))
+    caps = {int(round(t * fpsf)): r for t, r in stats.get('cap_draw', [])}
+    hdrs = {}
+    for t, kind, r, name in stats['gfx']:
+        if kind in ('header', 'title'):
+            hdrs.setdefault(int(round(t * fpsf)), []).append(r)
+    hook_r = P.hb['rect'] if P.hb else (P.hookbox['rect'] if (P.hook_on and P.hookbox) else None)
+    face_px, cap_x, hdr_x, hook_x = [], [], [], []
+    for t, i, r, hp in er:
+        fi = int(round(t * fpsf))
+        if hp > 0:
+            face_px.append((round(t, 2), i, hp))
+        c = caps.get(fi)
+        if c is not None and rect_hit(r, c):
+            cap_x.append((round(t, 2), i))
+        if any(rect_hit(r, h) for h in hdrs.get(fi, [])):
+            hdr_x.append((round(t, 2), i))
+        if hook_r and t < P.hook_t1 and rect_hit(r, hook_r):
+            hook_x.append((round(t, 2), i))
+    fv = getattr(P, 'exp_face_final', [])
+    ok3 = not (face_px or cap_x or hdr_x or hook_x or fv)
+    line(ok3, '0 px overlap between any explainer and his face / head mask, the caption, the header or the hook (%d '
+         'frames: mask + face box per frame; final render re-detected %d frames)%s' % (
+             len(er), getattr(P, 'exp_face_final_n', 0),
+             ': face %s caption %s header %s hook %s final %s' % (face_px[:3], cap_x[:3], hdr_x[:3], hook_x[:3], fv[:3])
+             if not ok3 else ''))
+    ck['exp_overlap'] = (ok3, '0 px vs face/head mask, caption, header, hook in %d frames' % len(er))
+    lag, dur = [], []
+    first_seen = {}
+    for t, i, r, hp in er:
+        first_seen.setdefault(i, t)
+    for ex in exps:
+        for q in ex['parts']:
+            d = q['t'] - q['t_word']
+            if d > EXP_PART_LAG + 1e-6 or d < -0.15:
+                lag.append((ex['name'], q.get('text'), round(d, 2)))
+        D = ex['t1'] - ex['t0']
+        if not (EXP_D_MIN - 1e-6 <= D <= EXP_D_MAX + 1e-6):
+            dur.append((ex['name'], round(D, 2)))
+        fs = first_seen.get(ex['idx'])
+        if fs is None or fs - ex['parts'][0]['t_word'] > EXP_PART_LAG + 1e-6:
+            lag.append((ex['name'], 'first frame', fs))
+    ok4 = not lag and not dur
+    line(ok4, 'each explainer part appears within 0.3 s of its word (worst %+.2fs); each explainer 2.0-4.5 s (%s)%s' % (
+        max([q['t'] - q['t_word'] for ex in exps for q in ex['parts']] or [0]),
+        ', '.join('%.1f' % (ex['t1'] - ex['t0']) for ex in exps) or '-', (': ' + str((lag + dur)[:4])) if not ok4 else ''))
+    ck['exp_timing'] = (ok4, 'parts on their words, durations %s s' % ', '.join('%.1f' % (ex['t1'] - ex['t0']) for ex in exps))
+    ev = sorted(set(round(t, 3) for t, _ in pace_events(P, True) if 0 <= t <= P.speech_end))
+    ev = sorted(set(ev + [0.0, round(P.speech_end, 3)]))
+    gaps = [(round(b - a, 2), a, b) for a, b in zip(ev[:-1], ev[1:])]
+    mg = max(gaps) if gaps else (0, 0, 0)
+    ok5 = mg[0] <= PACE_MAX + 0.05
+    line(ok5, 'longest stretch with nothing new on screen %.2fs (%.2f-%.2fs) <= 2.5 s, whole reel up to the end card '
+         '(explainers + their parts, cards, headers, big words, icons, framing changes)' % mg)
+    ck['pace_new'] = (ok5, 'longest %.2fs at %.2f-%.2fs' % mg)
+    bad = v9_unsaid(P)
+    ok6 = not bad
+    line(ok6, 'no on-screen word he did not say (hook, headers, tip badges, card labels, explainers, big words, icons; '
+         'end card: only "North Realty", "Umesh" and the phone number)%s' % (
+             (': ' + ', '.join('%s "%s"' % b for b in bad[:8])) if bad else ''))
+    ck['screen_words'] = (ok6, '%d on-screen texts checked against his transcript' % len(v9_screen_texts(P)))
+    P.checklist = ck
+
+
+def v9_pace_fill(P):
+    """after the v7 pace step: a stretch > 2.5 s that an explainer leaves gets a framing change right as it goes
+    (or at a word start), never in the hook / cover title, under a card or an explainer."""
+    if not getattr(P, 'exp_on', False) or not P.opt.pace or not P.words or P.ctype == 'WALKTHROUGH':
+        return []
+    lv = levels_of(P)
+    fpsf = float(P.fps)
+    hook_end = max((P.hook_t1 + HOOK_EASE / fpsf + 0.2) if P.hook_on else 1.6,
+                   (TITLE_T1 + 0.1) if getattr(P, 'title_text', None) else 0)
+    busy = [(c['t0'] - 0.3, c['t1'] + 0.3) for c in getattr(P, 'gfx_cards', [])] + exp_busy(P, 0.02) + \
+           [(b['t0'] - 0.15, b['t1'] + 0.15) for b in P.bigwords] + [(g['t0'] - 0.15, g['t1'] + 0.15) for g in P.visuals]
+    added = []
+    for _ in range(20):
+        gaps, end = pace_gaps(P)
+        gaps = [g for g in gaps if g[0] > PACE_MAX - 0.05]
+        if not gaps:
+            break
+        done = False
+        for g, a, b in sorted(gaps, reverse=True):
+            opts = [ex['t1'] + 0.04 for ex in getattr(P, 'exps', []) if a + 0.5 < ex['t1'] + 0.04 < b - 0.5]
+            opts += [w['so'] - 0.03 for w in P.words if a + 0.6 < w['so'] - 0.03 < b - 0.6]
+            opts = [c for c in opts if c > hook_end and not any(x0 <= c <= x1 for x0, x1 in busy)
+                    and max(c - a, b - c) <= PACE_MAX - 0.05 + max(0.0, g - 2 * (PACE_MAX - 0.05))]
+            for c in sorted(opts, key=lambda c: abs(c - (a + b) / 2.0)):
+                k = next((i for i, z in enumerate(P.zones) if z['t0'] + 0.3 < c < z['t1'] - 0.3), None)
+                if k is None:
+                    continue
+                z = P.zones[k]
+                nxt = P.zones[k + 1]['z'] if k + 1 < len(P.zones) else None
+                choice = [(nm, lv[nm]) for nm in ('TIGHT', 'WIDE', 'FIRST')
+                          if abs(lv[nm] - z['z']) > 0.03 and (nxt is None or abs(lv[nm] - nxt) > 0.03)]
+                if not choice:
+                    continue
+                nm, zz = choice[0]
+                P.zones.insert(k + 1, dict(z, t0=c, level='PACE' if nm == 'FIRST' else nm, z=zz))
+                z['t1'] = c
+                added.append((round(c, 2), round(zz * 100)))
+                done = True
+                break
+            if done:
+                break
+        if not done:
+            break
+    if added:
+        refresh_crops(P)
+        P.pace_added = (getattr(P, 'pace_added', None) or []) + added
+    return added
+
+
+def exp_sizes(em, rule):
+    """v9c MEDIUM sizes from the text size: icons, stack tiles, stamps (far / selfie rules)."""
+    if rule == 'far':
+        lo, hi = EXP_FAR_ICON
+        ic = int(clamp(1.55 * em, lo, hi))
+        return dict(em=em, icon=ic, tile=ic, vstamp=int(clamp(1.15 * em, 64, 96)), xstamp=int(clamp(1.45 * em, 84, 120)),
+                    chart_h=220, disc=ic)
+    lo, hi = EXP_SELFIE_ICON
+    ic = int(clamp(1.45 * em, lo, hi))
+    return dict(em=em, icon=ic, tile=ic, vstamp=int(clamp(1.15 * em, 56, 84)), xstamp=int(clamp(1.4 * em, 70, 100)),
+                chart_h=160, disc=ic)
+
+
+def exp_wrange(ex, rule):
+    """v9c: the allowed width (fraction of the frame) of an explainer for its type and size rule."""
+    if ex['type'] == 'map':
+        return EXP_MAP_W
+    if ex['type'] == 'tip':
+        return EXP_TIP_W
+    return EXP_FAR_W if rule == 'far' else EXP_SELFIE_W
+
+
+def exp_erange(ex, rule):
+    """v9c: (hard min, preferred min, max) text size for its type and size rule."""
+    if ex['type'] == 'tip':
+        return EXP_TIP_EM[0], EXP_TIP_EM[0], EXP_TIP_EM[1]
+    if rule == 'far':
+        return EXP_FAR_EM[0], EXP_FAR_EM_PREF, EXP_FAR_EM[1]
+    return EXP_SELFIE_EM[0], EXP_SELFIE_EM_PREF, EXP_SELFIE_EM[1]
+
+
+def exp_lines(text, em, nmax):
+    """<= nmax lines, split between words (or after a hyphen); the narrowest split, fewer lines on a tie."""
+    t = text.upper().strip()
+    f = font('blk', em)
+    toks = []
+    for w in t.split(' '):
+        if '-' in w.strip('-') and len(w) > 9:
+            a, b = w.split('-', 1)
+            toks += [a + '-', '\u0000' + b]
+        else:
+            toks.append(w)
+    best = None
+    n = len(toks)
+    import itertools
+    for k in range(0, min(nmax, n) ):
+        for cuts in itertools.combinations(range(1, n), k):
+            ls, a = [], 0
+            for c in list(cuts) + [n]:
+                ls.append(' '.join(toks[a:c]).replace(' \u0000', '').replace('\u0000', ''))
+                a = c
+            wmax = max(f.getlength(x) for x in ls)
+            key = (round(wmax), len(ls))
+            if best is None or key < best[0]:
+                best = (key, ls)
+    return best[1] if best else [t]
+
+
+def map_assets():
+    """the OpenStreetMap image + suburb positions from the kit's assets/ folder (never downloaded at run time)."""
+    if 'img' not in _MAP:
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
+        jp = os.path.join(base, 'darwin_map.json')
+        if not os.path.exists(jp):
+            _MAP['img'] = None
+            return _MAP
+        js = json.load(open(jp))
+        im = cv2.imread(os.path.join(base, js['image']))
+        if im is not None:                                   # light brand tint: a little desaturated, warm
+            g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None].astype(np.float32)
+            f = im.astype(np.float32) * 0.72 + g * 0.28
+            f = f * 0.92 + np.array(WARM[::-1], np.float32) * 0.08
+            im = np.clip(f, 0, 255).astype(np.uint8)
+        _MAP.update(img=im, js=js, sub=js['suburbs'], attr=js.get('attribution', '© OpenStreetMap contributors'))
+        pts = np.array([v['px'] for v in js['suburbs'].values()], np.float32)
+        _MAP['all'] = (float(pts[:, 0].min()), float(pts[:, 1].min()), float(pts[:, 0].max()), float(pts[:, 1].max()))
+    return _MAP
+
+
+def _map_window(cx, cy, ww, ar, img):
+    hh = ww / ar
+    H_, W_ = img.shape[:2]
+    ww, hh = min(ww, W_), min(hh, H_)
+    x0 = clamp(cx - ww / 2.0, 0, W_ - ww)
+    y0 = clamp(cy - hh / 2.0, 0, H_ - hh)
+    return x0, y0, ww, hh
+
+
+def _attr_sprite(px):
+    if px not in _ATTR:
+        txt = map_assets().get('attr', '© OpenStreetMap contributors')
+        f = font('sb', px)
+        tw_ = int(f.getlength(txt)) + 20
+        im = Image.new('RGBA', (tw_, px + 14), (255, 255, 255, 215))
+        ImageDraw.Draw(im).text((10, (px + 14) / 2.0), txt, font=f, fill=NAVY + (255,), anchor='lm')
+        _ATTR[px] = pil_to_pm(im)
+    return _ATTR[px]
+
+
+def draw_map_card(P, can, e, ex, t, M, fpsf):
+    """rounded map card: the whole Darwin-Palmerston area, a 1.2 s eased zoom into the suburb, the pin drops with a
+    bounce + ripple, the suburb name as he says it, (c) OpenStreetMap contributors bottom-right."""
+    A = map_assets()
+    img = A.get('img')
+    if img is None:
+        return
+    cw, ch = e['cw'], e['ch']
+    q = ex['parts'][0]
+    sub = A['sub'].get(q.get('suburb') or q.get('text', '').title())
+    if sub is None:
+        return
+    ar = cw / float(ch)
+    a0 = A['all']
+    allw = max(a0[2] - a0[0] + 260, (a0[3] - a0[1] + 260) * ar)
+    w0 = (a0[0] + a0[2]) / 2.0, (a0[1] + a0[3]) / 2.0, allw
+    sp = ex.get('map_spots') or dict(lab='bl', attr='br', pin=(0.5, 0.5), lab_em=_map_label_em(e), R=34)
+    ww1 = max(380.0, 300.0 * ar)
+    fx, fy = sp['pin']                                       # v9c: the suburb lands where the pin is clearly seen
+    w1 = sub['px'][0] + (0.5 - fx) * ww1, sub['px'][1] + (0.5 - fy) * ww1 / ar, ww1
+    tz0 = ex['t0'] + 0.25
+    u = ease_io(clamp((t - tz0) / 1.2, 0, 1))
+    cx_ = w0[0] + (w1[0] - w0[0]) * u
+    cy_ = w0[1] + (w1[1] - w0[1]) * u
+    ww = math.exp(math.log(w0[2]) + (math.log(w1[2]) - math.log(w0[2])) * u)
+    x0, y0, ww, hh = _map_window(cx_, cy_, ww, ar, img)
+    crop = img[int(y0):int(y0 + hh), int(x0):int(x0 + ww)]
+    view = cv2.resize(crop, (cw, ch), interpolation=cv2.INTER_AREA).astype(np.float32)
+    k = (t - ex['t0']) * fpsf
+    s, a = _pop(k)
+    rr, ring, sh_, glow, pad = _card_masks(cw, ch)
+    card = np.zeros((ch + 2 * pad, cw + 2 * pad, 4), np.float32)
+    card[..., 3] = sh_ * 0.9
+    reg = card[pad:pad + ch, pad:pad + cw]
+    og = np.array(WHITE, np.float32)
+    rr3, ring3 = rr[..., None], ring[..., None]
+    col = view * (1 - ring3) + og * ring3
+    reg[..., :3] = col * rr3 + reg[..., :3] * (1 - rr3)
+    reg[..., 3:] = rr3 + reg[..., 3:] * (1 - rr3)
+    # pin: drops after the zoom, bounce + ripple
+    tp = tz0 + 1.25
+    px_ = pad + (sub['px'][0] - x0) / ww * cw
+    py_ = pad + (sub['px'][1] - y0) / hh * ch
+    ov = np.zeros(card.shape[:2] + (4,), np.uint8)
+    em = sp['lab_em']                                        # the name pill fits the card and leaves the pin free
+    if t >= tp:
+        qd = (t - tp) * fpsf
+        drop = -90 * (1 - ease_out_back(clamp(qd / 9.0, 0, 1), 2.2))
+        for j in range(2):                                   # ripple
+            rq = (t - tp - 0.22 - 0.28 * j)
+            if 0 < rq < 0.9:
+                rad = int(18 + 110 * ease_out(rq / 0.9))
+                al = int(220 * (1 - rq / 0.9))
+                cv2.circle(ov, (int(px_), int(py_)), rad, (ORANGE[2], ORANGE[1], ORANGE[0], al), 5, cv2.LINE_AA)
+        R = sp['R']
+        yy = py_ + drop
+        cv2.circle(ov, (int(px_), int(yy - 1.7 * R)), R + 5, (255, 255, 255, 255), -1, cv2.LINE_AA)
+        tri = np.int32([[px_ - R * 0.85, yy - 1.4 * R], [px_ + R * 0.85, yy - 1.4 * R], [px_, yy]])
+        cv2.fillPoly(ov, [tri + np.int32([[0, -2], [0, -2], [0, 4]])], (255, 255, 255, 255), cv2.LINE_AA)
+        cv2.circle(ov, (int(px_), int(yy - 1.7 * R)), R, (ORANGE[2], ORANGE[1], ORANGE[0], 255), -1, cv2.LINE_AA)
+        cv2.fillPoly(ov, [tri], (ORANGE[2], ORANGE[1], ORANGE[0], 255), cv2.LINE_AA)
+        cv2.circle(ov, (int(px_), int(yy - 1.7 * R)), int(R * 0.42), (255, 255, 255, 255), -1, cv2.LINE_AA)
+    pm = _ov_to_pm(ov)
+    card = pm + card * (1 - pm[..., 3:4])
+    if t >= tp + 0.15 and q.get('text'):                     # the suburb name as he says it
+        lab = exp_panel(dict(text=q['text'], icon='map-pin'), em, 'row', 1, icon_px=int(0.9 * em), bg=True)
+        sp_, inf = lab
+        ls, la = _pop((t - tp - 0.15) * fpsf)
+        mg = 0.04 * cw
+        lx = pad + (mg + inf['pw'] / 2.0 if sp['lab'][1] == 'l' else cw - mg - inf['pw'] / 2.0)
+        ly = pad + (0.06 * ch + inf['ph'] / 2.0 if sp['lab'][0] == 't' else ch - 0.06 * ch - inf['ph'] / 2.0)
+        _pm_scaled(card, sp_, lx, ly, ls, la)
+    at = _attr_sprite(22)
+    ax = pad + (14 if sp['attr'][1] == 'l' else cw - at.shape[1] - 14)
+    ay = pad + (12 if sp['attr'][0] == 't' else ch - at.shape[0] - 12)
+    _pm_over(card, at, ax, ay)
+    if ex.get('map_depth'):                                  # v9c: tucked behind him - never grows past its box
+        s = min(s, 1.0)
+    _pm_scaled(can, card, e['cx'] + M, e['cy'] + M, s * ex.get('_breath', 1.0), a)
+
+
+def _map_label_em(e, text=''):
+    em = int(clamp(min(e['em'], 0.20 * e['ch'], 68), 40, 68))
+    while text and em > 40 and exp_panel(dict(text=text, icon='map-pin'), em, 'row', 1, icon_px=int(0.9 * em),
+                                         bg=True)[1]['pw'] > 0.62 * e['cw']:
+        em -= 2                                              # v9c: the pill fits the card, the pin stays free
+    return em
+
+
+def v9c_map_spots(ex, Bb, gm, x, y, depth):
+    """v9c: where the pin, the suburb pill and the (c) OpenStreetMap credit go on the map card - only where nothing
+    of him covers the card (his hair may tuck over its lower edge), all clearly visible at 360x640."""
+    e = next(e for e in gm['elems'] if e['kind'] == 'map')
+    cw, ch = e['cw'], e['ch']
+    X0, Y0 = x + e['cx'] - cw / 2.0, y + e['cy'] - ch / 2.0
+    occ = np.zeros((ch, cw), bool)
+    if depth:                                                 # his person mask (union over the frames) on the card
+        g = EXP_GRID
+        sub = Bb[int(max(0, Y0 // g)):int(math.ceil((Y0 + ch) / g)), int(max(0, X0 // g)):int(math.ceil((X0 + cw) / g))]
+        if sub.size:
+            big = cv2.resize(sub.astype(np.uint8), (sub.shape[1] * g, sub.shape[0] * g), interpolation=cv2.INTER_NEAREST) > 0
+            ox, oy = int(X0 - (X0 // g) * g), int(Y0 - (Y0 // g) * g)
+            big = big[oy:oy + ch, ox:ox + cw]
+            occ[:big.shape[0], :big.shape[1]] = big
+    txt = ex['parts'][0].get('text', '')
+    em = _map_label_em(e, txt)
+    inf_ = exp_panel(dict(text=txt, icon='map-pin'), em, 'row', 1, icon_px=int(0.9 * em), bg=True)[1]
+    lw, lh = int(inf_['pw']), int(inf_['ph'])
+    mg = int(0.04 * cw)
+
+    def rect(corner, w_, h_):
+        x0 = mg if corner[1] == 'l' else cw - mg - w_
+        y0 = int(0.06 * ch) if corner[0] == 't' else ch - int(0.06 * ch) - h_
+        return (x0, y0, x0 + w_, y0 + h_)
+
+    def clear(r, pad=8):
+        x0, y0, x1, y1 = [int(v) for v in (r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad)]
+        return not occ[max(0, y0):max(0, y1), max(0, x0):max(0, x1)].any()
+    order = ['tl', 'tr', 'bl', 'br'] if depth else ['bl', 'tl', 'br', 'tr']
+    lab = next((c for c in order if clear(rect(c, lw, lh))), order[0])
+    aw, ah = 330, 38
+    attr = next((c for c in ['br', 'bl', 'tr', 'tl'] if c != lab and clear(rect(c, aw, ah), 4)),
+                'tr' if lab != 'tr' else 'tl')
+    lr, ar_ = rect(lab, lw, lh), rect(attr, aw, ah)
+    R = max(34, int(0.5 * em))
+    best = None
+    for fy in ((0.62, 0.56, 0.68, 0.50) if lab[0] == 't' else (0.42, 0.36, 0.48, 0.30, 0.55)):
+        for fx in (0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74):
+            px, py = fx * cw, fy * ch
+            pr = (px - 1.3 * R, py - 3.2 * R, px + 1.3 * R, py + 0.5 * R)
+            ok = clear(pr, 10) and not rect_hit(pr, lr) and not rect_hit(pr, ar_) and pr[1] > 0
+            if ok:
+                best = (fx, fy)
+                break
+        if best:
+            break
+    ex['map_spots'] = dict(lab=lab, attr=attr, pin=best or (0.5, 0.42), lab_em=em, R=R, lab_wh=(lw, lh),
+                           occ_px=int(occ.sum()))
+
+
+def v9c_map_hidden(ex, X, Y, M, cm):
+    """px of his person mask over the map pin, the suburb pill and the credit (must be 0)."""
+    sp = ex.get('map_spots')
+    if not sp:
+        return 0
+    e = next(e for e in ex['geom']['elems'] if e['kind'] == 'map')
+    cw, ch = e['cw'], e['ch']
+    cx0, cy0 = X + e['cx'] + M - cw / 2.0, Y + e['cy'] + M - ch / 2.0
+    em, R = sp['lab_em'], sp['R']
+    lw, lh_ = sp.get('lab_wh', (0.62 * cw, 1.45 * em))
+    rs = []
+    px, py = sp['pin'][0] * cw, sp['pin'][1] * ch
+    rs.append((px - 1.1 * R, py - 2.8 * R, px + 1.1 * R, py))
+    mg = 0.04 * cw
+    lx0 = mg if sp['lab'][1] == 'l' else cw - mg - lw
+    ly0 = 0.06 * ch if sp['lab'][0] == 't' else ch - 0.06 * ch - 1.45 * em
+    rs.append((lx0, ly0, lx0 + lw, ly0 + 1.45 * em))
+    ax0 = 14 if sp['attr'][1] == 'l' else cw - 330 - 14
+    ay0 = 12 if sp['attr'][0] == 't' else ch - 36 - 12
+    rs.append((ax0, ay0, ax0 + 330, ay0 + 36))
+    n = 0
+    for r in rs:
+        x0, y0 = int(max(0, cx0 + r[0])), int(max(0, cy0 + r[1]))
+        x1, y1 = int(min(W, cx0 + r[2])), int(min(H, cy0 + r[3]))
+        if x1 > x0 and y1 > y0:
+            n += int((cm[y0:y1, x0:x1, 0] > 0.5).sum())
+    return n
+
+
+_SEGF = {}
+
+
+def v9c_final_body(P, fr, fpd, t):
+    """v9c: his person mask detected again on the FINAL frame (360x640) vs the explainer's footprint -> px (full res)."""
+    if 'seg' not in _SEGF:
+        _SEGF['seg'] = Segmenter()
+    seg = _SEGF['seg']
+    if not seg.ok:
+        return None
+    seg.reset()
+    m = seg(cv2.resize(fr, (360, 640), interpolation=cv2.INTER_AREA)) > 0.5
+    X, Y, fp, idx, dep = fpd
+    x0, y0 = int(round(X / 3.0)), int(round(Y / 3.0))
+    a0, b0 = max(0, -x0), max(0, -y0)
+    x1, y1 = min(360, x0 + fp.shape[1]), min(640, y0 + fp.shape[0])
+    if x1 <= max(0, x0) or y1 <= max(0, y0):
+        return 0
+    sub = fp[b0:b0 + (y1 - max(0, y0)), a0:a0 + (x1 - max(0, x0))]
+    return int((sub & m[max(0, y0):y1, max(0, x0):x1][:sub.shape[0], :sub.shape[1]]).sum()) * 9
+
+
+def _scale_canvas(can, s):
+    h, w = can.shape[:2]
+    Mx = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), 0, s)
+    return cv2.warpAffine(can, Mx, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
+
+
+def _depth_board(w, h):
+    """a warm rounded board with a thin orange edge - it sits behind him (the depth effect)."""
+    key = (w // 4, h // 4)
+    if key not in _BOARD:
+        im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([6, 6, w - 7, h - 7], 34, fill=WARM + (238,), outline=ORANGE + (255,), width=6)
+        _BOARD[key] = pil_to_pm(im)
+        if len(_BOARD) > 20:
+            _BOARD.pop(next(iter(_BOARD)))
+    b = _BOARD[key]
+    if b.shape[:2] != (h, w):
+        b = cv2.resize(b, (w, h), interpolation=cv2.INTER_LINEAR)
+    return b
+
+
+def _free_rect(B, r):
+    """the free rectangle around box r in the blocked grid B (greedy grow left/right, then up/down)."""
+    g = EXP_GRID
+    gh, gw = B.shape
+    x0, y0 = int(max(0, r[0] // g)), int(max(0, r[1] // g))
+    x1, y1 = int(min(gw, math.ceil(r[2] / g))), int(min(gh, math.ceil(r[3] / g)))
+    while x0 > 0 and not B[y0:y1, x0 - 1].any():
+        x0 -= 1
+    while x1 < gw and not B[y0:y1, x1].any():
+        x1 += 1
+    while y0 > 0 and not B[y0 - 1, x0:x1].any():
+        y0 -= 1
+    while y1 < gh and not B[y1, x0:x1].any():
+        y1 += 1
+    return (x0 * g, y0 * g, x1 * g, y1 * g)
+
+
+def v9b_pick_depth(P, masks):
+    """DEPTH: on 1-2 hero explainers per reel (far / standing framing only, never selfie) a soft board behind the
+    explainer tucks BEHIND his head / shoulders (person mask in front). Only the board goes behind him - every
+    word, icon and tick stays in the free area (0 px of text under the mask)."""
+    if getattr(P, 'face_h', 0) >= SELFIE_FACE_H:
+        return
+    fpsf = float(P.fps)
+    cands = []
+    for ex in P.exps:
+        if ex.get('rule') != 'far' or not ex['place'].startswith('free') or ex['type'] == 'map':
+            continue
+        fs = [face_any(P, (ex['t0'] + ex['t1']) / 2.0)]
+        f = fs[0]
+        if f is None:
+            continue
+        ht = head_top(f)
+        x, y = ex['xy']
+        gm = ex['geom']
+        if y + gm['h'] > ht + 10 or ht - (y + gm['h']) > 260:   # sits right above his head
+            continue
+        mx = float(np.abs(ex['follow'][:, 0]).max()) if len(ex['follow']) else 0
+        bx0, bx1 = x - 28 - mx, x + gm['w'] + 28 + mx
+        by0 = max(IG_TOP * H + 10, y - 26)
+        by1 = min(max(y + gm['h'] + 40, f[1] + 0.20 * (f[3] - f[1])), CAP_MIN_Y - 40)   # behind the top of his head
+        caps = [c['box_rect'] for c in P.caps if c['t0'] < ex['t1'] and c['t1'] > ex['t0']]
+        for c in caps:
+            by1 = min(by1, c[1] - 24)
+        if bx1 - bx0 < 200 or by1 - by0 < gm['h'] + 50 or by1 < head_top(f) + 20:
+            continue
+        bx0, bx1 = max(0.035 * W, bx0), min(IG_RIGHT * W - 8 if by1 > 0.45 * H else 0.965 * W, bx1)
+        cands.append((gm['w'] * gm['h'], ex, (bx0, by0, bx1, by1)))
+    for _, ex, r in sorted(cands, key=lambda c: -c[0])[:2]:
+        ex['depth'] = r
+        ex['where'] += ' (depth: its board tucks behind his head)'
+
+
+def v9b_plan_person_fx(P):
+    """STICKER POP (once: on the hook, not in a selfie close-up), NAME TAG (1-3 s after the hook), HAND POINTER
+    (only with a hand / pose model in the installed package - else skipped)."""
+    fpsf = float(P.fps)
+    P.sticker, P.nametag, P.pointer_note = None, None, ''
+    selfie = getattr(P, 'face_h', 0) >= SELFIE_FACE_H
+    hook_end = P.hook_t1 if (P.hook_on and P.hb) else (TITLE_T1 if getattr(P, 'title', None) is not None else
+                                                       (P.hook_t1 if P.hook_on else 0.0))
+    if not selfie and P.words:
+        t0 = 1.05 if hook_end >= 2.0 else hook_end + 0.3          # pop sound >= 1 s after the hook riser
+        P.sticker = dict(t0=t0, t1=t0 + STICKER_D, where='on the hook (%.1f-%.1fs)' % (t0, t0 + STICKER_D))
+    # name tag: "Umesh Patel · North Realty" pill, after the hook (never on frame 0), about 2.5 s
+    t0 = hook_end + 0.25
+    nxt = min([c['t0'] for c in P.gfx_cards if c['t0'] > t0 - 0.2] + [P.speech_end])
+    t1 = min(t0 + 2.5, nxt - 0.1)
+    if t1 - t0 >= 1.5:
+        P.nametag = dict(t0=t0, t1=t1)
+    hand_model = find_model('hand_landmarker.task') or find_model('pose_landmarker_lite.task')
+    P.pointer_note = ('hand model %s found' % hand_model) if hand_model else \
+        'hand pointer skipped: the installed mediapipe has no hand / pose landmark model (no downloads allowed)'
+
+
+def nametag_sprite(small=False):
+    key = 'spr_s' if small else 'spr'
+    if key not in _TAG:
+        _TAG.pop('spr', None) if False else None
+        em = 38 if small else 46
+        fl = font('blk', em)
+        a, b = 'UMESH PATEL', 'NORTH REALTY'
+        wa, wb = fl.getlength(a) + 56, fl.getlength(b) + 56
+        h = 76 if small else 92
+        M = 20
+        im = Image.new('RGBA', (int(wa + wb) + 2 * M, h + 2 * M), (0, 0, 0, 0))
+        m = Image.new('L', im.size, 0)
+        ImageDraw.Draw(m).rounded_rectangle([M, M, M + wa + wb, M + h], h // 2, fill=255)
+        im = Image.alpha_composite(im, _soft_shadow(m, 10, 0.45, 6))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([M, M, M + wa + wb, M + h], h // 2 - 1, fill=ORANGE + (255,))
+        d.rounded_rectangle([M, M, M + wa, M + h], h // 2 - 1, fill=BLUE + (255,), corners=(True, False, False, True))
+        d.rectangle([M + wa, M, M + wa + 4, M + h], fill=WHITE + (255,))
+        d.text((M + wa / 2.0, M + h / 2.0 + 2), a, font=fl, fill=WHITE + (255,), anchor='mm')
+        d.text((M + wa + wb / 2.0, M + h / 2.0 + 2), b, font=fl, fill=WHITE + (255,), anchor='mm')
+        _TAG[key] = pil_to_pm(im)
+        _TAG['M'] = M
+    return _TAG[key], _TAG['M']
+
+
+def v9b_layout_nametag(P):
+    """place the name tag beside / below his shoulder: never on his face, a caption, an explainer or a card."""
+    nt = P.nametag
+    if nt is None:
+        return
+    nt['small'] = getattr(P, 'face_h', 0) >= SELFIE_FACE_H
+    spr, M = nametag_sprite(nt['small'])
+    w, h = spr.shape[1], spr.shape[0]
+    fpsf = float(P.fps)
+    gh, gw = H // EXP_GRID, W // EXP_GRID
+    B = np.zeros((gh, gw), bool)
+    B[:int((IG_TOP * H + 8) / EXP_GRID), :] = True
+    B[int((IG_BOTTOM * H - 8) / EXP_GRID):, :] = True
+    B[:, :int(0.035 * W / EXP_GRID)] = True
+    B[:, int(0.965 * W / EXP_GRID):] = True
+    B[int(0.45 * H / EXP_GRID) - 2:, int((IG_RIGHT * W - 6) / EXP_GRID):] = True
+    fs = []
+    t = nt['t0']
+    while t < nt['t1']:
+        f = face_any(P, t)
+        if f is not None:
+            _grid_rect(B, _head_rect(f, 30))
+            fs.append(f)
+        t += 2.0 / fpsf
+    B0 = B.copy()
+    for c in P.caps:
+        if c['t0'] < nt['t1'] and c['t1'] > nt['t0']:
+            r = c['box_rect']
+            _grid_rect(B, (r[0] - 20, r[1] - 20, r[2] + 20, r[3] + 20))
+    for ex in P.exps:
+        if ex['t0'] < nt['t1'] + 0.1 and ex['t1'] > nt['t0'] - 0.1:
+            r = ex['rect']
+            _grid_rect(B, (r[0] - 70, r[1] - 70, r[2] + 70, r[3] + 70))
+            if ex.get('depth'):
+                _grid_rect(B, ex['depth'])
+    for h_ in P.gfx_heads:
+        if h_['t0'] < nt['t1'] and h_['t1'] > nt['t0']:
+            _grid_rect(B, _grow(h_['rect'], 20))
+    ti = getattr(P, 'title', None)
+    if ti is not None and nt['t0'] < TITLE_T1 + 0.3:
+        _grid_rect(B, _grow(ti['rect'], 20))
+    if P.hb and nt['t0'] < P.hook_t1 + 0.3:
+        _grid_rect(B, _grow(P.hb['rect'], 20))
+    wc, hc = int(math.ceil(w / EXP_GRID)), int(math.ceil(h / EXP_GRID))
+    pos = _fits(B, wc, hc)
+    capw = [c for c in P.caps if c['t0'] < nt['t1'] and c['t1'] > nt['t0']]
+    moved = False
+    if nt['small'] and capw:                                 # selfie: below his chin, the caption just below
+        pos = np.zeros((0, 2), int)
+    if not len(pos) and capw:                                # the caption moves just below the tag
+        B2 = B0.copy()
+        one = {}
+        for c in capw:                                       # the moved caption on one row (>= 60 px) if it fits
+            e_ = c['em']
+            while e_ > 60 and cap_row_w(P, c['words'], e_) > CAP_MAXW - 52:
+                e_ -= 2
+            if cap_row_w(P, c['words'], e_) <= CAP_MAXW - 52:
+                one[id(c)] = (e_, cap_h('blk', e_) + 0.22 * e_ + 32)
+        caph = max(one[id(c)][1] if id(c) in one else c['box_rect'][3] - c['box_rect'][1] for c in capw)
+        _grid_rect(B2, (0, CAP_MAX_Y - caph - 16, W, H))
+        pos = _fits(B2, wc, hc)
+        moved = bool(len(pos))
+    if not len(pos):
+        P.nametag = None
+        return
+    fm = np.median(np.array(fs), axis=0) if fs else (W * 0.4, H * 0.3, W * 0.6, H * 0.45)
+    ty = fm[3] + 0.55 * (fm[3] - fm[1])                       # shoulder line
+    tx = 0.44 * W
+    cx = pos[:, 0] * EXP_GRID + w / 2.0
+    cy = pos[:, 1] * EXP_GRID + h / 2.0
+    k = int(np.argmin(np.abs(cy - ty) + 0.35 * np.abs(cx - tx)))
+    nt['xy'] = (float(pos[k][0] * EXP_GRID), float(pos[k][1] * EXP_GRID))
+    nt['rect'] = (nt['xy'][0] + M, nt['xy'][1] + M, nt['xy'][0] + w - M, nt['xy'][1] + h - M)
+    if moved:
+        for c in capw:
+            if id(c) in one and len(c.get('rows') or [1]) > 1:
+                e_, hb_ = one[id(c)]
+                c['em'], c['rows'] = e_, [list(c['words'])]
+                c['w'] = cap_row_w(P, c['words'], e_)
+                c.pop('kc', None)
+                P.capcache = {}
+                top = min(nt['rect'][3] + 20, CAP_MAX_Y - hb_)
+                c['box_rect'] = (CAP_CX - c['w'] / 2 - 26, top, CAP_CX + c['w'] / 2 + 26, top + hb_)
+                c['cy'] = top + hb_ / 2.0
+                c.pop('_strip', None)
+                P.cap_moved = getattr(P, 'cap_moved', []) + [(c['t0'], c['t1'])]
+                continue
+            hb_ = c['box_rect'][3] - c['box_rect'][1]
+            top = min(nt['rect'][3] + 20, CAP_MAX_Y - hb_)
+            dy_ = top - c['box_rect'][1]
+            if dy_ > 0:
+                r = c['box_rect']
+                c['box_rect'] = (r[0], r[1] + dy_, r[2], r[3] + dy_)
+                c['cy'] += dy_
+                c.pop('_strip', None)
+                P.cap_moved = getattr(P, 'cap_moved', []) + [(c['t0'], c['t1'])]
+
+
+def v9b_draw_nametag(P, img, t, bl, stats):
+    nt = getattr(P, 'nametag', None)
+    if nt is None or 'xy' not in nt or not (nt['t0'] <= t < nt['t1']):
+        return
+    fpsf = float(P.fps)
+    spr, M = nametag_sprite(nt.get('small', False))
+    k = (t - nt['t0']) * fpsf
+    s, a = _pop(k)
+    dx = -60 * (1 - ease_out(clamp(k / 8.0, 0, 1)))           # slide + pop
+    a *= clamp((nt['t1'] - t) * fpsf / EXP_OUT_F, 0, 1)
+    bl.blit_scaled(img, spr, nt['xy'][0] + spr.shape[1] / 2.0 + dx, nt['xy'][1] + spr.shape[0] / 2.0, s, a, 'nametag')
+    if a > 0.05:
+        r = nt['rect']
+        stats['gfx'].append((t, 'nametag', (r[0] + dx, r[1], r[2] + dx, r[3]), 'name tag'))
+
+
+def v9b_sticker(P, img, t, m, stats):
+    """STICKER POP: a clean white outline (9 px, from his person mask) + soft shadow around him, with a small
+    100 -> 103 -> 100 % pop, held 0.6 s. Live video (no freeze-frame), so his lips stay in sync."""
+    st = getattr(P, 'sticker', None)
+    if st is None or m is None or not (st['t0'] <= t < st['t1']):
+        return img
+    fpsf = float(P.fps)
+    u = (t - st['t0']) / STICKER_D
+    a = min(1.0, (t - st['t0']) * fpsf / 3.0) * min(1.0, (st['t1'] - t) * fpsf / 3.0)
+    mm = m[..., 0] if m.ndim == 3 else m
+    body = (mm > 0.5).astype(np.uint8)
+    k9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))
+    dil = cv2.dilate(body, k9)
+    ring = cv2.GaussianBlur(((dil > 0) & (body == 0)).astype(np.float32), (0, 0), 1.1)
+    ring[:3, :] = ring[-3:, :] = 0
+    ring[:, :3] = ring[:, -3:] = 0
+    sh = cv2.GaussianBlur(dil.astype(np.float32), (0, 0), 9)
+    sh = np.roll(sh, 6, axis=0) * (1 - dil) * 0.38
+    f = img.astype(np.float32)
+    f *= (1 - sh * a)[..., None]
+    ra = (ring * a)[..., None]
+    f = f * (1 - ra) + 255.0 * ra
+    out = np.clip(f, 0, 255).astype(np.uint8)
+    s = 1.0 + 0.03 * math.sin(math.pi * clamp(u / 0.45, 0, 1))  # 100 -> 103 -> 100 %
+    fc = face_out(P, t, raw=True)
+    cx, cy = ((fc[0] + fc[2]) / 2.0, (fc[1] + fc[3]) / 2.0) if fc else (W / 2.0, H / 2.0)
+    if s > 1.0005:
+        Mz = np.array([[s, 0, cx * (1 - s)], [0, s, cy * (1 - s)]])
+        out = cv2.warpAffine(out, Mz, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    if fc is not None:                                         # the outline never lands on his face
+        fw, fh = fc[2] - fc[0], fc[3] - fc[1]
+        fx0, fy0 = int(max(0, fc[0] + 0.12 * fw)), int(max(0, fc[1] + 0.12 * fh))
+        fx1, fy1 = int(min(W, fc[2] - 0.12 * fw)), int(min(H, fc[3] - 0.12 * fh))
+        hit = int((ring[fy0:fy1, fx0:fx1] > 0.3).sum()) if fx1 > fx0 and fy1 > fy0 else 0
+    else:
+        hit = 0
+    stats.setdefault('sticker', []).append((t, hit))
+    return out
+
+
+def v9b_cover(P, upright, outdir, stem):
+    """NAME_cover.jpg 1080x1920: the best frame of him (sharp, frontal, mouth at rest = between words) with the hook
+    big and a small North Realty bar; face + hook inside the centre 1080x1440 (Instagram's 3:4 grid crop)."""
+    lut, vig = P.grade
+    cands = []
+    wt = [(w['s'], w['e']) for w in P.ref_words] if getattr(P, 'ref_words', None) else []
+    ks = sorted(set((round(P.tl.o2s(w['so']), 2)) for w in P.words))
+    lo, hi = (P.tl.o2s(0.0), P.tl.o2s(P.tl.dur - 0.05))
+    shs = [x.get('sharp', 0) for x in P.samples if x.get('face')]
+    med = float(np.median(shs)) if shs else 0.0
+    for x in P.samples:
+        f = x.get('face')
+        if not f or not (lo <= x['t'] <= hi) or not f.get('lm'):
+            continue
+        if not any(abs(P.tl.s2o(x['t']) - P.tl.s2o(x['t'])) < 1 for _ in [0]):
+            continue
+        lm = f['lm']
+        eye_w = abs(lm[1][0] - lm[0][0]) + 1e-3
+        frontal = 1 - min(1.0, abs(lm[2][0] - (lm[0][0] + lm[1][0]) / 2.0) / (0.35 * eye_w)) - \
+            min(1.0, abs(lm[1][1] - lm[0][1]) / (0.25 * eye_w))
+        speaking = any(a - 0.02 <= x['t'] <= b + 0.02 for a, b in wt)
+        cy = (f['y'] + f['h'] / 2.0)
+        inside = 240 + 0.2 * f['h'] <= cy <= 1680 - 0.2 * f['h']
+        sc = x.get('sharp', 0) / max(1.0, med) + 1.2 * frontal - (0.8 if speaking else 0) + (0 if inside else -5) + \
+            0.5 * x.get('score', f.get('score', 0))
+        cands.append((sc, x))
+    if not cands:
+        return None
+    sc, best = max(cands, key=lambda c: c[0])
+    fr = grab(upright, best['t'], (W, H))
+    if fr is None:
+        return None
+    img = grade(fr, lut, vig)
+    f = best['face']
+    face = (f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h'])
+    text = (P.hb['text'] if P.hb else (getattr(P, 'title_text', None) or (P.hookbox['text'] if P.hookbox else '')))
+    words = text.replace('·', ' · ').split()
+    groups = [g.strip() for g in re.split(r'\s+·\s+|\s*/\s*', text) if g.strip()] if '·' in text else None
+    best_l = None
+    for em in range(150, 89, -4):
+        fl = font('blk', em)
+        opts = []
+        if groups:
+            opts.append(groups if len(groups) <= 3 else [' · '.join(groups[:2]), ' · '.join(groups[2:])])
+        for k in range(1, len(words)):
+            opts.append([' '.join(words[:k]), ' '.join(words[k:])])
+        opts.append([text])
+        for ls in opts:
+            if max(fl.getlength(l.upper()) for l in ls) <= 0.86 * W:
+                best_l = (em, [l.upper() for l in ls])
+                break
+        if best_l:
+            break
+    em, lines = best_l
+    sprs = [text_sprite([(l, WHITE)], 'blk', em, shadow=(0, 8, 14, 0.75, NAVY), stroke=(max(6, em // 14), NAVY))
+            for l in lines]
+    lh = cap_h('blk', em) * 1.38
+    bh = lh * len(lines)
+    ht = face[1] - 0.35 * (face[3] - face[1])
+    if ht - 40 - bh >= 250:
+        y0 = max(250, ht - 40 - bh)
+        where = 'above his head'
+    else:
+        y0 = face[3] + 0.10 * (face[3] - face[1])
+        where = 'under his chin'
+    bl = Blitter()
+    rects = []
+    for j, (spr, inf) in enumerate(sprs):
+        x = W / 2.0 - inf['text_w'] / 2.0 - inf['cap_x0']
+        y = y0 + j * lh - inf['cap_y0']
+        bl.blit(img, spr, x, y, 1.0, 'cover')
+        rects.append((W / 2.0 - inf['text_w'] / 2.0, y0 + j * lh, W / 2.0 + inf['text_w'] / 2.0, y0 + j * lh + inf['cap_h']))
+    # small North Realty bar
+    fb = ImageFont.truetype(FONTS['blk'], 44)
+    bar = Image.new('RGBA', (W, 120), (0, 0, 0, 0))
+    d = ImageDraw.Draw(bar)
+    bw = fb.getlength(BRAND) + 60
+    d.rounded_rectangle([W / 2.0 - bw / 2.0, 10, W / 2.0 + bw / 2.0, 90], 40, fill=WARM + (255,))
+    d.text((W / 2.0, 50), BRAND, font=fb, fill=NAVY + (255,), anchor='mm')
+    by = 1560
+    bl.blit(img, pil_to_pm(bar), 0, by, 1.0, 'cover')
+    p = os.path.join(outdir, stem + '_cover.jpg')
+    cv2.imwrite(p, img, [cv2.IMWRITE_JPEG_QUALITY, 93])
+    hook_r = (min(r[0] for r in rects), min(r[1] for r in rects), max(r[2] for r in rects), max(r[3] for r in rects))
+    crop = (0, 240, W, 1680)
+    inside = lambda r: r[1] >= crop[1] and r[3] <= crop[3]
+    x0, y0_, x1, y1 = [int(v) for v in face]
+    lap = float(cv2.Laplacian(cv2.cvtColor(img[max(0, y0_):y1, max(0, x0):x1], cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
+    P.cover = dict(path=p, t=best['t'], face=face, hook=hook_r, em=em, where=where, sharp=best.get('sharp', 0),
+                   sharp_med=med, lap=lap, face_in=inside(face), hook_in=inside(hook_r),
+                   hook_on_face=rect_hit(hook_r, face), lines=lines)
+    return p
+
+
+def v9b_events_big(P):
+    """time spans with an explainer / card / big visual on screen (captions and headers alone don't count)."""
+    sp = [(ex['t0'], ex['t1'], ex['type']) for ex in getattr(P, 'exps', [])]
+    for c in getattr(P, 'gfx_cards', []):
+        if c['kind'] == 'plan':
+            sp.append((c['t0'], c['t1'], 'floor plan'))
+        for s_ in c.get('shows', []):
+            sp.append((s_['t0'], s_['t1'], 'photo card'))
+    sp += [(b['t0'], b['t1'], 'big word') for b in P.bigwords]
+    sp += [(g['t0'], g['t1'], 'icon') for g in P.visuals]
+    return sorted(sp)
+
+
+def v9b_hook_end(P):
+    if P.hb or (P.hook_on and P.hookbox):
+        return P.hook_t1
+    if getattr(P, 'title', None) is not None:
+        return TITLE_T1
+    return 0.0
+
+
+def v9b_labels(P):
+    """every on-screen label -> (source, text)."""
+    out = []
+    ti = getattr(P, 'title', None)
+    if P.hb:
+        out.append(('hook', P.hb['text']))
+    elif ti is not None:
+        for g in re.split(r'\s*[·/]\s*', ti['text']):
+            if g.strip():
+                out.append(('cover title', g.strip()))
+    for h in P.gfx_heads:
+        out.append(('header', h['headline']))
+    for c in P.gfx_cards:
+        if c.get('label'):
+            out.append(('card label', c['label']['text']))
+        hl = c['item'].get('highlight')
+        if isinstance(hl, dict) and hl.get('label'):
+            out.append(('plan label', hl['label']))
+    for ex in getattr(P, 'exps', []):
+        for q in ex['parts']:
+            if q.get('text') and not re.fullmatch(r'\d+', q['text'].strip()):
+                out.append(('%s' % ex['type'], q['text']))
+    for b in P.bigwords:
+        out.append(('big word', b['text']))
+    return out
+
+
+def v9b_label_issue(P, txt, vocab):
+    toks = [x for x in re.split(r'[\s·&+|,!?:.]+', txt.lower()) if x]
+    cores = [_wcore(x) for x in toks]
+    if not cores:
+        return 'empty'
+    if len(cores) > 4:
+        return 'more than 4 words'
+    if cores[0] in LABEL_ARTICLES:
+        return 'leading article'
+    if cores[0] in LABEL_BAD_START:
+        return 'fragment (starts with "%s")' % toks[0]
+    if len(cores) > 1 and cores[-1] in LABEL_BAD_END:
+        return 'fragment (ends with "%s")' % toks[-1]
+    bad = [x for x in toks if not v9_word_ok(x, vocab)]
+    if bad:
+        return 'not his words: %s' % ', '.join(bad)
+    # his order, inside one sentence (fillers / articles may be dropped; digits and m2 are checked above)
+    seq = [c for c in cores if not re.fullmatch(r'\d+|m²|m2', c)]
+    numw = {v: k for k, v in NUMW.items()}
+    for s in (P.sents or []):
+        sw = []
+        for k in s:                                          # "dry season" (a fix) / "well-presented": every piece
+            w_ = P.words[k]['w'].lower()
+            ps = [_wcore(x) for x in re.split(r'[\s-]+', w_) if _wcore(x)]
+            if len(ps) > 1 and '-' in w_:
+                sw.append({_wcore(w_)} | set(ps))
+            else:
+                sw += [{x} for x in ps] or [{_wcore(w_)}]
+        j = 0
+        for c in seq:
+            while j < len(sw) and not (c in sw[j] or any(len(c) >= 3 and x.startswith(c) for x in sw[j])):
+                j += 1
+            if j >= len(sw):
+                break
+            j += 1
+        else:
+            return None
+    return 'not in his order within one sentence'
+
+
+def v9b_checks(P, stats, line, log):
+    """the v9b checklist lines."""
+    fpsf = float(P.fps)
+    ck = P.checklist if getattr(P, 'checklist', None) is not None else {}
+    exps = getattr(P, 'exps', [])
+    # 1 v9c MEDIUM size (FAIL if bigger or smaller than its range)
+    rows, bad = [], []
+    for ex in exps:
+        gm = ex['geom']
+        wpct = 100.0 * gm['vis_w'] / W
+        rule = ex.get('rule', 'far')
+        ehard, epref, ehi = exp_erange(ex, rule)
+        wlo, whi = exp_wrange(ex, rule)
+        if ex.get('side_narrow'):
+            wlo, whi = EXP_SIDE_W
+        ilo, ihi = EXP_FAR_ICON if rule == 'far' else EXP_SELFIE_ICON
+        icon = gm.get('icon', 0)
+        why = []
+        if not (ehard <= ex['em'] <= ehi):
+            why.append('text %d px outside %d-%d' % (ex['em'], ehard, ehi))
+        if icon and not (ilo <= icon <= ihi):
+            why.append('icon %d px outside %d-%d' % (icon, ilo, ihi))
+        if not (100 * wlo - 0.5 <= wpct <= 100 * whi + 0.5):
+            why.append('%.0f %% wide outside %.0f-%.0f %%' % (wpct, 100 * wlo, 100 * whi))
+        extra = ''
+        if ex['type'] == 'map':
+            e_ = next(e for e in gm['elems'] if e['kind'] == 'map')
+            arm = e_['cw'] / float(e_['ch'])
+            extra = ', card %d x %d (%.2f:1)' % (e_['cw'], e_['ch'], arm)
+            if arm > EXP_MAP_AR + 0.01:
+                why.append('map card wider than 16:9')
+        fr = ex.get('free_rect')
+        af = gm['w'] * gm['h'] / max(1.0, float((fr[2] - fr[0]) * (fr[3] - fr[1]))) if fr else 0.0
+        if ex.get('far_body') and ex['type'] != 'map':
+            extra += ', %.0f %% of its free area' % (100 * af)
+            if af > EXP_FREE_AREA + 0.005 and af > ex.get('af_min', 0) + 0.01:
+                why.append('%.0f %% of its free area > 55 %%' % (100 * af))
+            elif af > EXP_FREE_AREA + 0.005:
+                extra += ' (the smallest layout that fits this small free area: %.0f %%)' % (100 * ex.get('af_min', af))
+        rows.append('%s %.0f %% wide%s, text %d px%s, %s rules%s' % (
+            ex['type'], wpct, ' (tall narrow, beside him)' if ex.get('side_narrow') else '', ex['em'],
+            (', icon %d px' % icon) if icon else '', rule, extra))
+        if why:
+            bad.append('%s: %s' % (ex['name'], ', '.join(why)))
+    ok = not bad
+    line(ok, 'explainer size (medium: far text 60-84 px (never < 56), icons 90-130 px, 35-60 %% wide (a tall narrow layout '
+         'beside him 28-45 %%), <= 55 %% of its free area (or the smallest layout that fits); tip text 64-80 px, <= 70 %% wide; selfie / close text 52-68 px (never < 48), icons 70-100 px, 40-65 %% wide; '
+         'map card 60-70 %% wide, never wider than 16:9): %s%s' % ('; '.join(rows) or '-',
+                                                                (' - OUT OF RANGE: ' + '; '.join(bad)) if bad else ''))
+    ck['explainer_size'] = (ok, '; '.join(rows) or 'no explainers')
+    # 1b v9c no empty boxes
+    emp = stats.get('exp_empty', [])
+    ok = not emp
+    line(ok, 'no empty boxes: every frame with an explainer panel / board / box shows its words or icon (%d explainer frames'
+         ' checked; tip panels grow out of their badge on the first word)%s' % (
+             len(stats.get('exp', [])), (': EMPTY %d frames %s' % (len(emp), emp[:4])) if emp else ''))
+    ck['no_empty_boxes'] = (ok, '%d empty frames' % len(emp))
+    # 2 v9c hands and body free (far framing)
+    fb = [x for x in stats.get('exp_body', [])]
+    badb = [(t, i, n) for t, i, n in fb if n > 0]
+    fin = getattr(P, 'exp_body_final', None)
+    finb = [x for x in (fin or []) if x[2] > 0]
+    mh = [x for x in stats.get('map_hidden', []) if x[2] > 0]
+    fars = [ex for ex in exps if ex.get('far_body')]
+    ok = not badb and not finb and not mh
+    line(ok, 'hands and body free: 0 px overlap between every far-framing explainer and his person mask (body, arms, '
+         'hands; only a depth board / the map card may tuck behind his hair) - %d explainers, %d frames on the live mask%s; '
+         'map pin / name / credit never behind him%s%s' % (
+             len(fars), len(fb), (', final render re-detected %d frames' % len(fin)) if fin is not None else
+             ' (final render: not rendered yet)', (': BODY %s' % badb[:4]) if badb else '',
+             ((': FINAL %s' % finb[:4]) if finb else '') + ((': MAP %s' % mh[:3]) if mh else '')))
+    ck['hands_body_free'] = (ok, '%d far explainers, %d frames, %d final frames' % (len(fars), len(fb), len(fin or [])))
+    # 3 clean labels
+    vocab = v9_said_vocab(P)
+    labs = v9b_labels(P)
+    issues = [(src, txt, v9b_label_issue(P, txt, vocab)) for src, txt in labs]
+    badl = [(s_, t_, i_) for s_, t_, i_ in issues if i_]
+    ok = not badl
+    line(ok, 'labels read as a complete idea (1-4 of his words, his order, one sentence, no leading article): %s%s' % (
+        ', '.join('"%s"' % t_ for _, t_, _ in issues), (' - BAD: ' + '; '.join('"%s" %s' % (t_, i_) for _, t_, i_ in badl))
+        if badl else ''))
+    ck['labels'] = (ok, ', '.join('"%s"' % t_ for _, t_, _ in issues))
+    # 4 no gaps: <= 6 s without an explainer / card / big visual; every sentence; the call to action shown
+    sp = v9b_events_big(P)
+    a0 = v9b_hook_end(P) + 1.0
+    end = P.speech_end
+    cur, gap_max, gap_at = a0, 0.0, (a0, a0)
+    for a, b, _ in sp:
+        if b <= cur:
+            continue
+        if a > cur and a - cur > gap_max:
+            gap_max, gap_at = a - cur, (cur, a)
+        cur = max(cur, b)
+    if end - cur > gap_max:
+        gap_max, gap_at = end - cur, (cur, end)
+    unexpl = []
+    hook_e = v9b_hook_end(P)
+    for s in (P.sents or []):
+        ta, tb = P.words[s[0]]['so'], P.words[s[-1]]['eo']
+        txt = ' '.join(P.words[k]['w'] for k in s)
+        if ta < hook_e:
+            continue
+        if re.search(r'north realty', txt, re.I) and tb >= P.speech_end - 0.3:
+            continue                                     # the sign-off: the end card carries it
+        if not any(a < tb and b > ta for a, b, _ in sp):
+            unexpl.append(txt)
+    cta_said = any(CTA_RE.search(' '.join(P.words[k]['w'] for k in s)) for s in (P.sents or []))
+    cta_shown = any(ex['type'] == 'cta' for ex in exps)
+    ok = gap_max <= 4.5 + 1e-6 and not unexpl and (cta_shown or not cta_said)
+    line(ok, 'longest stretch without an explainer %.2fs (%.2f-%.2fs) <= 4.5 s (explainer / card / big visual), from 1 s after the '
+         'hook to the end card; every sentence explained%s; call to action %s' % (
+             gap_max, gap_at[0], gap_at[1], (': NOT EXPLAINED ' + ' | '.join(unexpl)) if unexpl else '',
+             'shown' if cta_shown else ('NOT SHOWN' if cta_said else 'not said')))
+    ck['no_gaps'] = (ok, 'longest %.2fs; %d sentences unexplained; CTA %s' % (gap_max, len(unexpl),
+                                                                            'shown' if cta_shown else 'missing'))
+    # 6 depth
+    dex = [ex for ex in exps if ex.get('depth')]
+    und = [(round(t, 2), i, u) for t, i, u in stats.get('exp_under', []) if u > 0 and exps[i].get('depth')]
+    fl = [x[2] for x in stats.get('depth_flick', [])]
+    p95 = float(np.percentile(fl, 95)) if fl else 0.0
+    used = sorted(set(i for t, i in stats.get('depth', [])))
+    ok = not und and p95 < 0.035 and len(dex) <= 2
+    line(ok, 'depth: %s; text / icons under his mask %d px; mask edge flicker p95 %.4f (< 0.035)%s' % (
+        ', '.join('%s %.1f-%.1fs (%d frames behind him)' % (ex['name'], ex['t0'], ex['t1'],
+                                                           sum(1 for t, i in stats.get('depth', []) if i == ex['idx']))
+                  for ex in dex) or 'not used', sum(u for _, _, u in und), p95, (': ' + str(und[:4])) if und else ''))
+    ck['depth'] = (ok, ', '.join(ex['name'] for ex in dex) or 'not used')
+    # 6b person effects
+    st = getattr(P, 'sticker', None)
+    sh = [h for t, h in stats.get('sticker', []) if h > 0]
+    nt = getattr(P, 'nametag', None)
+    nt_bad = []
+    caps = {int(round(t * fpsf)): r for t, r in stats.get('cap_draw', [])}
+    for t, kind, r, name in stats['gfx']:
+        if kind != 'nametag':
+            continue
+        f = face_any(P, t)
+        if f is not None and rect_hit(r, _head_rect(f, 0)):
+            nt_bad.append((round(t, 2), 'face'))
+        c = caps.get(int(round(t * fpsf)))
+        if c is not None and rect_hit(r, c):
+            nt_bad.append((round(t, 2), 'caption'))
+    ok = not sh and not nt_bad
+    line(ok, 'person effects: sticker pop %s; name tag %s; %s; live video only (no freeze-frame), lip sync kept%s' % (
+        ('%s, outline on his face %d frames' % (st['where'], len(sh))) if st else 'not used (selfie close-up)',
+        ('"Umesh Patel · North Realty" %.1f-%.1fs at %s' % (nt['t0'], nt['t1'], [round(v) for v in nt['rect']]))
+        if nt and nt.get('rect') else 'not used', P.pointer_note, (': ' + str(nt_bad[:4])) if nt_bad else ''))
+    ck['person_effects'] = (ok, 'sticker %s; name tag %s; %s' % ('yes' if st else 'no', 'yes' if nt else 'no',
+                                                                P.pointer_note))
+    # 8 cover
+    cv = getattr(P, 'cover', None)
+    if cv is not None:
+        ok = cv['face_in'] and cv['hook_in'] and not cv['hook_on_face'] and cv['em'] * 360.0 / W >= 30 and \
+            cv['sharp'] >= 0.8 * cv['sharp_med']
+        line(ok, 'cover %s: frame %.2fs (source), face sharp (%.0f vs clip median %.0f), hook "%s" %d px = %.0f px at 360 '
+             'wide, %s; face and hook inside the 3:4 crop (240-1680 px): %s' % (
+                 os.path.basename(cv['path']), cv['t'], cv['sharp'], cv['sharp_med'], ' / '.join(cv['lines']), cv['em'],
+                 cv['em'] * 360.0 / W, cv['where'], 'yes' if cv['face_in'] and cv['hook_in'] else 'NO'))
+        ck['cover'] = (ok, '%s, hook %d px' % (os.path.basename(cv['path']), cv['em']))
+    P.checklist = ck
+
+
+
+
 def main():
     ap = argparse.ArgumentParser(description='North Realty Edit Kit ' + VERSION)
     ap.add_argument('input', nargs='?')
@@ -7919,6 +10880,12 @@ def main():
     ap.add_argument('--preview', default=None, help='v8g: render only these output seconds at 540p, e.g. '
                     '"0-3,12.5-18,end" (fast check of the parts that changed); no audio, no final checks')
     ap.add_argument('--no-verify', action='store_true', help='v8g: skip the final-render frame + word check')
+    ap.add_argument('--storyboard', default=None, help='v9: storyboard.md (director step) - one row per idea he says; '
+                    'the kit turns it into explainer / card items of the plan')
+    ap.add_argument('--recheck', action='store_true', help='v9: re-run every check on the existing render (no new '
+                    'render; needs --keep-work and an earlier full render of the same plan)')
+    ap.add_argument('--no-explainers', action='store_true', help='v9: switch the explainers, the director step and the '
+                    'auto layout off (v8i behaviour, for comparison)')
     ap.add_argument('--headers', default='auto', choices=('auto', 'on', 'off'),
                     help='v8i: topic headers - auto (default: only where a big one fits above his head), on, off')
     args = ap.parse_args()
@@ -7982,6 +10949,34 @@ def main():
         icon_sheet(args.icon_sheet)
     P.only = [float(x) for x in os.environ['NR_ONLY'].split(',')] if os.environ.get('NR_ONLY') else None
     P.gfx_plan = load_graphics(args.graphics) if args.graphics else None   # v8
+    P.exp_on = not args.no_explainers                                    # v9
+    P.sb_rows, P.exps, P.exp_log, P.exp_skipped = None, [], [], []
+    if args.storyboard and P.exp_on:                                     # v9 A: the director step
+        P.sb_rows = read_storyboard(args.storyboard)
+        if P.gfx_plan is None:
+            P.gfx_plan = dict(items=[], path=None)
+        base_ = os.path.dirname(os.path.abspath(args.storyboard))
+        have = {(it['type'], os.path.basename(it.get('image', '') or ''), str(it.get('start'))) for it in P.gfx_plan['items']}
+        add_ = [it for it in storyboard_to_items(P.sb_rows, base_)
+                if (it['type'], os.path.basename(it.get('image', '') or ''), str(it.get('start'))) not in have
+                and not (it['type'] == 'photo' and any(x['type'] == 'photo' and os.path.basename(x['image']) ==
+                                                       os.path.basename(it['image']) for x in P.gfx_plan['items']))]
+        for it in add_:
+            if it['type'] == 'photo':
+                it['image'] = it['image'] if os.path.isabs(it['image']) else os.path.join(base_, it['image'])
+        merged = dict(P.gfx_plan, items=[{k: v for k, v in it.items() if k not in ('idx', 't_word')}
+                                         for it in P.gfx_plan['items']] + add_)
+        merged.pop('path', None)
+        os.makedirs(os.path.abspath(args.out or os.path.dirname(os.path.abspath(args.input or '.'))), exist_ok=True)
+        mp_ = os.path.join(os.path.abspath(args.out or os.path.dirname(os.path.abspath(args.input))),
+                           (args.name or os.path.splitext(os.path.basename(args.input))[0]) + '_plan_v9.json')
+        json.dump(merged, open(mp_, 'w'), indent=1)
+        P.gfx_plan = load_graphics(mp_)
+        log('storyboard: %s (%d ideas: %s) -> %d plan items -> %s' % (
+            os.path.basename(args.storyboard), len(P.sb_rows), ', '.join(r['type'] for r in P.sb_rows), len(add_),
+            os.path.basename(mp_)))
+    elif args.storyboard:
+        log('storyboard given, but --no-explainers: v8i behaviour')
     P.headers_mode = args.headers                                       # v8i
     P.gfx_on, P.gfx_heads, P.gfx_cards, P.gfx_ready = False, [], [], False
     if P.gfx_plan:
@@ -8334,6 +11329,27 @@ def main():
             place_caption(P, c)
         plan_bubbles(P)
 
+    if getattr(P, 'gfx_on', False) and P.exps:              # v9 C: auto layout of every explainer
+        v9_layout(P, upright)
+        log('[8c] explainers (v9): %d shown' % len(P.exps))
+        for ex in P.exps:
+            log('     %s %.2f-%.2fs %s, text %d px, %s%s; parts %s' % (
+                ex['name'], ex['t0'], ex['t1'], ex['posture'], ex['em'], ex['where'],
+                ' (header steps back)' if ex['yield'] else '',
+                ', '.join('%.2fs' % q['t'] for q in ex['parts'])))
+        for it, why in P.exp_skipped:
+            log('     NOT SHOWN %s "%s": %s' % (it['type'], it.get('start'), why))
+        for m_ in P.exp_log:
+            log('     ' + m_)
+    if getattr(P, 'exp_on', False) and P.words:             # v9b person effects (sticker, name tag, pointer)
+        v9b_plan_person_fx(P)
+        v9b_layout_nametag(P)
+        log('[8d] person effects: sticker %s; name tag %s; %s' % (
+            P.sticker['where'] if P.sticker else 'off (selfie close-up)',
+            ('%.1f-%.1fs at %s' % (P.nametag['t0'], P.nametag['t1'], [round(v) for v in P.nametag['rect']]))
+            if P.nametag and P.nametag.get('rect') else 'off', P.pointer_note))
+    else:
+        P.sticker, P.nametag, P.pointer_note = None, None, ''
     plan_transitions(P)                                     # v7
     plan_impacts(P)
     log('[9] transitions: ' + ('; '.join('%.2fs %s %df (%s)' % (tr['t'], tr['type'], tr['D'], tr['why'])
@@ -8368,6 +11384,21 @@ def main():
                             if k in ('card', 'card-move', 'pointer')]),
                   open(os.path.join(outdir, stem_ + '_preview_frames.json'), 'w'))   # v8h: per-frame overlay boxes
         log('[preview] %s (%.0fs) + frames in %s' % (pvid, time.time() - t_r, P.preview_dir))
+        if getattr(P, 'sb_rows', None):                                  # v9: the resolved storyboard
+            sbp = os.path.join(outdir, stem_ + '_storyboard.md')
+            v9_storyboard_md(P, P.sb_rows, sbp)
+            log('    storyboard -> %s' % sbp)
+            v9b_cover(P, upright, outdir, stem_)
+            v9_checks(P, stats, lambda ok_, msg_: log('    [%s] %s' % ('PASS' if ok_ else 'FAIL', msg_)), log, sbp)
+            v9b_checks(P, stats, lambda ok_, msg_: log('    [%s] %s' % ('PASS' if ok_ else 'FAIL', msg_)), log)
+        json.dump([dict(name=ex['name'], t0=round(ex['t0'], 3), t1=round(ex['t1'], 3), em=ex['em'], where=ex['where'],
+                        rect=[round(v) for v in ex['rect']], parts=[(q.get('text'), round(q['t'], 3),
+                                                                     round(q['t_word'], 3)) for q in ex['parts']])
+                   for ex in getattr(P, 'exps', [])], open(os.path.join(outdir, stem_ + '_preview_explainers.json'), 'w'),
+                  indent=1)
+        ovl = [(round(t, 2), i, hp) for t, i, r, hp in stats.get('exp', []) if hp]
+        log('    explainer frames rendered: %d, frames touching his head: %d %s' % (len(stats.get('exp', [])), len(ovl),
+                                                                                  ovl[:5]))
         hr = stats.get('hdr_read', [])
         for hd in P.gfx_heads:
             rr_ = [x for x in hr if x[1] == hd['headline'] and hd['t0'] <= x[0] < hd['t1']]
@@ -8379,7 +11410,17 @@ def main():
     vid = os.path.join(work, 'video.mp4')
     wav = os.path.join(work, 'mix.wav')
     t_r = time.time()
-    for attempt in range(1, 3):
+    state_p = os.path.join(work, 'render_state_%s.pkl' % stem_)
+    attempts = range(1, 3)
+    recheck = False
+    if args.recheck and os.path.exists(state_p) and os.path.exists(final):
+        import pickle
+        st_ = pickle.load(open(state_p, 'rb'))
+        P, stats, lufs, render_s = st_['P'], st_['stats'], st_['lufs'], st_['render_s']
+        opt = P.opt
+        attempts, recheck = range(0), True
+        log('    --recheck: every check re-run on the existing render %s (no new render)' % os.path.basename(final))
+    for attempt in attempts:
         stats = dict(frames=0, hb_vis=[], hb_letters=[], hb_worst=[], vis_rects=[], cap_frames=0, cover=0.0,
                      bub_rects=[], icon_in_broll=[], broll_frames=0, gfx=[])
         P.card_t0 = P.tl.dur
@@ -8399,7 +11440,14 @@ def main():
             P.capcache = {}
             continue
         break
-    render_s = time.time() - t_r
+    if not recheck:
+        render_s = time.time() - t_r
+        try:                                                            # v9: keep the state for --recheck
+            import pickle
+            bl_ = P.blitter
+            pickle.dump(dict(P=P, stats=stats, lufs=lufs, render_s=render_s), open(state_p, 'wb'))
+        except Exception as e_:
+            log('    (render state not saved: %s)' % str(e_)[:100])
 
     # 12 SELF-CHECK REPORT
     oi = probe(final)
@@ -8411,9 +11459,12 @@ def main():
         % (P.n_cuts, MIN_PAUSE, PAD, AFADE * 1000, len(drop)))
     ok_all = True
 
+    log_lines = []
+
     def line(ok, msg):
         nonlocal ok_all
         ok_all &= bool(ok)
+        log_lines.append((bool(ok), msg))
         log('    [%s] %s' % ('PASS' if ok else 'FAIL', msg))
 
     P.lufs = lufs
@@ -8592,9 +11643,13 @@ def main():
         rep_ = write_layout_report(P, stats, os.path.join(outdir, stem_ + '_layout.json'))
         json.dump(dict(fails=fails, words=wc, sheets=[os.path.basename(x) for x in sheets]),
                   open(os.path.join(outdir, stem_ + '_verify.json'), 'w'), indent=1, default=str)
+    if getattr(P, 'exp_on', False):                                     # v9 + v9b checklist lines
+        v9b_cover(P, upright, outdir, stem_)
+        v9_checks(P, stats, line, log, os.path.join(outdir, stem_ + '_storyboard.md'))
+        v9b_checks(P, stats, line, log)
     bl = P.blitter
-    line(not bl.top_hits, 'nothing in the top %dpx except the progress bar (topmost overlay pixel y=%d)'
-         % (TOP_SAFE, bl.min_y if bl.min_y < 1e8 else -1))
+    line(not bl.top_hits, 'nothing in the top %dpx except the progress bar, headers and explainers (they keep '
+         'the Instagram top 8 %%) (topmost other overlay pixel y=%d)' % (TOP_SAFE, bl.min_y if bl.min_y < 1e8 else -1))
     pr = post_render_check(P, final)
     line(not pr, 'rendered frames re-scanned for faces: %s' % ('no text on the face' if not pr else pr))
     rc = P.card_rects
@@ -8604,6 +11659,12 @@ def main():
     line(clean, 'end card %s: %.2f-%.2fs, elements inside frame, above 85%%, not overlapping, no captions'
          % ('animated' if opt.end_anim else 'static', P.card_t0, P.total))
     line(render_s < 600, 'render time %.0fs for %.1fs of video (< 10 min)' % (render_s, oi['dur']))
+    if getattr(P, 'checklist', None) is not None:                         # v9c: log lines into the checklist
+        P.checklist['render_time'] = (render_s < 600, '%.0f s for %.1f s of video (< 600 s, wall clock of the one '
+                                                     'full render)' % (render_s, oi['dur']))
+        bad_ = [m_ for o_, m_ in log_lines if not o_]
+        P.checklist['log_lines'] = (not bad_, '%d check lines in the log, %d FAIL%s' % (
+            len(log_lines), len(bad_), (': ' + ' | '.join(m_[:160] for m_ in bad_)) if bad_ else ''))
     log('    output: %s  %dx%d  %.2fs  H.264 CRF18 + AAC 192k' % (os.path.basename(final), W, H, oi['dur']))
     log('    ALL CHECKS ' + ('PASSED' if ok_all else 'NOT ALL PASSED - see above'))
     if getattr(P, 'checklist', None) is not None and P.verify is not None:   # v8h: delivery checklist (JSON)
